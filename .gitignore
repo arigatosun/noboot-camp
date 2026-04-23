@@ -1,0 +1,32 @@
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# PDF生成の中間成果物（マークダウンから再生成可能）
+pokemon_quiz_design.html
+test_design.html
+
+# 環境変数
+.env.local
+.env.production.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Next.js（実装開始後に生成される想定）
+.next/
+out/
+build/
+
+# PokeAPIキャッシュ（ビルド時に再取得可能）
+public/data/pokemon-master.json
+public/data/pools/
+public/images/pokemon/
+public/sounds/cries/
