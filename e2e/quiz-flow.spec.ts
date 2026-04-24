@@ -47,8 +47,8 @@ test.describe('Pokemon Quiz Battle — v5 flow', () => {
     // ❌ P1 不正解ボタン
     await page.locator('button', { hasText: /^❌$/ }).first().click();
 
-    // ロックアウト表示が出る
-    await expect(page.getByText(/P1 はロックアウト中/)).toBeVisible({ timeout: 3_000 });
+    // ロックアウト表示が出る（v6.1: 文言変更）
+    await expect(page.getByText(/P1 はロックアウト/)).toBeVisible({ timeout: 3_000 });
 
     // P2 は早押しできる
     await page.keyboard.press('p');

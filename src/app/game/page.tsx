@@ -24,7 +24,9 @@ export default function GamePage() {
   const master = useGameStore((s) => s.master);
   const currentQuestion = useGameStore((s) => s.currentQuestion);
   const currentBuzzer = useGameStore((s) => s.currentBuzzer);
-  const lockedOutSlot = useGameStore((s) => s.lockedOutSlot);
+  const lockedOutP1 = useGameStore((s) => s.lockedOutP1);
+  const lockedOutP2 = useGameStore((s) => s.lockedOutP2);
+  const revealReason = useGameStore((s) => s.revealReason);
 
   const {
     loadNextQuestion, buzz, hostPause, hostResume,
@@ -32,6 +34,7 @@ export default function GamePage() {
   } = useGameStore.getState();
 
   const cryAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lastCryIdRef = useRef<number | null>(null);
   const [howToOpen, setHowToOpen] = useState(true);
 
   // 設定未完了ならタイトルへ戻す
@@ -55,18 +58,20 @@ export default function GamePage() {
     }
   }, [phase, router]);
 
-  // PLAYING 入り時に鳴き声を再生（.ogg を直接、-3dB 正規化）
+  // 新しいポケモンに切り替わった時だけ鳴き声を再生（.ogg / -3dB）
+  // v6.1: 誤答で PLAYING 再突入してもすでに再生済みなら再再生しない
   useEffect(() => {
-    if (phase === 'PLAYING' && currentQuestion) {
-      const a = new Audio(`/sounds/cries/${currentQuestion.pokemonId}.ogg`);
-      a.volume = 0.707;
-      cryAudioRef.current = a;
-      a.play().catch(() => { /* placeholder / user gesture issue */ });
-      return () => {
-        a.pause();
-        cryAudioRef.current = null;
-      };
+    if (phase !== 'PLAYING' || !currentQuestion) return;
+    if (lastCryIdRef.current === currentQuestion.pokemonId) return;
+    lastCryIdRef.current = currentQuestion.pokemonId;
+    // 前問の Audio が残っていれば止める
+    if (cryAudioRef.current) {
+      cryAudioRef.current.pause();
     }
+    const a = new Audio(`/sounds/cries/${currentQuestion.pokemonId}.ogg`);
+    a.volume = 0.707;
+    cryAudioRef.current = a;
+    a.play().catch(() => { /* placeholder / user gesture issue */ });
   }, [phase, currentQuestion]);
 
   // タイムアウト監視
@@ -81,14 +86,14 @@ export default function GamePage() {
   const handlers = {
     onBuzzP1: useCallback(() => {
       const s = useGameStore.getState();
-      if (s.phase === 'PLAYING' && s.lockedOutSlot !== 'P1') {
+      if (s.phase === 'PLAYING' && !s.lockedOutP1) {
         playSfx('buzz_p1');
         buzz('P1');
       }
     }, [buzz]),
     onBuzzP2: useCallback(() => {
       const s = useGameStore.getState();
-      if (s.phase === 'PLAYING' && s.lockedOutSlot !== 'P2') {
+      if (s.phase === 'PLAYING' && !s.lockedOutP2) {
         playSfx('buzz_p2');
         buzz('P2');
       }
@@ -199,9 +204,17 @@ export default function GamePage() {
           </div>
         )}
 
-        {lockedOutSlot && phase === 'PLAYING' && (
-          <div className="flex-shrink-0 text-center text-xs text-red-300 animate-pulse">
-            🔒 {lockedOutSlot} はロックアウト中 — もう一方が早押しできます
+        {phase === 'PLAYING' && (lockedOutP1 || lockedOutP2) && (
+          <div className="flex-shrink-0 text-center text-xs animate-pulse">
+            {lockedOutP1 && lockedOutP2 ? (
+              <span className="text-orange-300">
+                🔒 両者ロックアウト — 時間切れまで答えは出ません（全体像を待て！）
+              </span>
+            ) : (
+              <span className="text-red-300">
+                🔒 {lockedOutP1 ? 'P1' : 'P2'} はロックアウト — もう一方が早押しできます
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -238,6 +251,12 @@ export default function GamePage() {
           ttsEnabled={config.enableTts}
           ttsRate={config.ttsRate}
           explanation={aiExplanation}
+          revealReason={revealReason}
+          winningPlayer={
+            revealReason === 'correct' && currentBuzzer
+              ? config.players.find((p) => p.slot === currentBuzzer) ?? null
+              : null
+          }
           onNext={handlers.onNext}
         />
       )}

@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>Pokemon Quiz Battle 改善提案書 v6</h1>
+<p>実プレイで発見された <strong>6つの UX 課題</strong> を解消するための仕様書です。v5 までで実装した機能は維持し、体験品質を底上げします。</p>
+<blockquote>
+<p>📅 作成日: 2026-04-24
+🎯 v5 → v6 の変更: テンポ改善（ズーム並列化・継続）、両者誤答フロー、獲得ポイント強調、TTS 最適化
+🏷 すべて <strong>実装可能</strong>。作業時間目安: <strong>45〜70 分</strong></p>
+</blockquote>
+<hr>
+<h2>🎯 課題サマリー</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>課題</th>
+<th>原因</th>
+<th>修正可否</th>
+<th>規模</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>鳴き声 → ズーム開始まで時間がかかる</td>
+<td><code>computeCurrentZoom</code> が 0〜3 秒を静止時間として設計している</td>
+<td>✅ 可能</td>
+<td>小</td>
+</tr>
+<tr>
+<td>2</td>
+<td>誤答後、P2 移行時にズームが最初からやり直し</td>
+<td><code>judge wrong</code> で <code>timerStartedAt</code> をリセットし <code>elapsedBeforePause</code> を保持していない</td>
+<td>✅ 可能</td>
+<td>小</td>
+</tr>
+<tr>
+<td>3</td>
+<td>両者誤答したあと誰も答えられずタイムアウトまで待つ</td>
+<td><code>lockedOutSlot</code> が単一値。後から誤答した側が上書きしてしまう</td>
+<td>✅ 可能</td>
+<td>中</td>
+</tr>
+<tr>
+<td>4</td>
+<td>正解時の獲得ポイントがわかりにくい</td>
+<td><code>ScoreFlash</code> の小さなフラッシュのみ。REVEAL モーダルに表示なし</td>
+<td>✅ 可能</td>
+<td>小</td>
+</tr>
+<tr>
+<td>5</td>
+<td>TTS がポケモンのタイプを読み上げるのが不要</td>
+<td><code>DexRevealModal</code> で <code>types.join(&#39;・&#39;)</code> を読み上げ文に含めている</td>
+<td>✅ 可能</td>
+<td>極小</td>
+</tr>
+<tr>
+<td>6</td>
+<td>TTS が説明文を 2 回読む</td>
+<td>React StrictMode による useEffect 二重実行 + <code>tts.cancel()</code> のタイミング</td>
+<td>✅ 可能</td>
+<td>小</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>🔧 修正方針（詳細）</h2>
+<h3>① 鳴き声とズームを並列化（テンポ改善）</h3>
+<p><strong>現状</strong>:</p>
+<pre><code class="language-ts">// src/stores/gameStore.ts / computeCurrentZoom
+if (t &lt; 3) return q.initialZoom;   // 最初 3 秒は静止
+if (t &gt;= 12) return 1.0;
+const p = (t - 3) / 9;
+</code></pre>
+<ul>
+<li>0〜3秒は「鳴き声フェーズ」として敢えてズームを止めていた（設計書 §4.1 に準拠）</li>
+<li>しかしプレイすると「鳴き声が終わってからしばらく待たされる」感覚</li>
+</ul>
+<p><strong>修正</strong>: 鳴き声と同時にズームアウト開始。全体 12 秒をかけて 1.0 に到達。</p>
+<pre><code class="language-ts">export function computeCurrentZoom(elapsedMs: number, q: Question): number {
+  const t = elapsedMs / 1000;
+  if (t &gt;= 12) return 1.0;
+  const p = t / 12;                // 0〜12 秒を 0〜1 に正規化
+  const easeOut = 1 - Math.pow(1 - p, 2);
+  return q.initialZoom - (q.initialZoom - 1.0) * easeOut;
+}
+</code></pre>
+<ul>
+<li>鳴き声は <code>new Audio().play()</code> で非同期に再生 → ズームと独立に進行</li>
+<li>画面切替感が滑らかになり、「待たされる」体感を削減</li>
+</ul>
+<p><strong>テストへの影響</strong>: <code>gameStore.test.ts</code> の <code>computeCurrentZoom: 初期3秒は initialZoom 維持</code> 部分を「t=0 → initialZoom、t=12 → 1.0」に更新。</p>
+<h3>② 誤答後のズーム継続（タイマー保持）</h3>
+<p><strong>現状の不具合 2 箇所</strong>:</p>
+<p><strong>A. <code>buzz</code> が経過時間を保存していない</strong></p>
+<pre><code class="language-ts">// src/stores/gameStore.ts / buzz
+set({
+  buzzEvents: events,
+  currentBuzzer: winner,
+  phase: &#39;JUDGING&#39;,
+  pausedAt: now,
+  // ❌ elapsedBeforePause を保持していない
+  // ❌ timerStartedAt を null にしていない
+});
+</code></pre>
+<p>これが原因で JUDGING 中も <code>timerStartedAt</code> が進み続ける → <code>useZoomAnimation</code> で計算される <code>elapsedMs</code> は「phase !== PLAYING」なので <code>elapsedBeforePause</code>（=0）を使う → <strong>ズームが initialZoom に戻る</strong>。</p>
+<p><strong>B. <code>judge wrong</code> で <code>timerStartedAt</code> をリセットしている</strong></p>
+<pre><code class="language-ts">set({
+  ...
+  phase: &#39;PLAYING&#39;,
+  lockedOutSlot: slot,
+  timerStartedAt: performance.now(),  // ❌ 0からやり直しになる
+  // elapsedBeforePause も 0 のまま
+});
+</code></pre>
+<p><strong>修正</strong>: <code>hostPause</code> と同じパターンで経過時間を保存し、<code>judge wrong</code> 時は <code>elapsedBeforePause</code> を保持したまま <code>timerStartedAt</code> を再起動。</p>
+<pre><code class="language-ts">// buzz 修正案
+buzz: (slot) =&gt; {
+  ...
+  const now = performance.now();
+  const elapsed = s.elapsedBeforePause + (now - (s.timerStartedAt ?? now));
+  ...
+  set({
+    buzzEvents: events,
+    currentBuzzer: winner,
+    phase: &#39;JUDGING&#39;,
+    pausedAt: now,
+    elapsedBeforePause: elapsed,   // 🆕 buzz 時点の経過を保存
+    timerStartedAt: null,          // 🆕 タイマー停止
+  });
+},
+</code></pre>
+<pre><code class="language-ts">// judge wrong 修正案
+set({
+  ...
+  phase: &#39;PLAYING&#39;,
+  lockedOutP1: newLockedP1,        // （③で仕様変更）
+  lockedOutP2: newLockedP2,
+  currentBuzzer: null,
+  buzzEvents: [],
+  timerStartedAt: performance.now(),  // 🆕 再開、elapsedBeforePause は保持したまま
+});
+</code></pre>
+<p>これで <strong>誤答 → PLAYING 復帰時、ズームは止まった位置から滑らかに続行</strong> する。</p>
+<p><strong>副次効果</strong>: 鳴き声を再再生しないため、<code>src/app/game/page.tsx</code> の cry再生ロジックも修正：</p>
+<pre><code class="language-tsx">const lastCryIdRef = useRef&lt;number | null&gt;(null);
+useEffect(() =&gt; {
+  if (phase !== &#39;PLAYING&#39; || !currentQuestion) return;
+  // 同じ問題の再突入なら鳴き声は再生しない
+  if (lastCryIdRef.current === currentQuestion.pokemonId) return;
+  lastCryIdRef.current = currentQuestion.pokemonId;
+  const a = new Audio(`/sounds/cries/${currentQuestion.pokemonId}.ogg`);
+  a.volume = 0.707;
+  cryAudioRef.current = a;
+  a.play().catch(() =&gt; {});
+}, [phase, currentQuestion]);
+</code></pre>
+<hr>
+<h3>③ 両者誤答で即 REVEAL へ移行</h3>
+<p><strong>現状の設計</strong>:</p>
+<ul>
+<li><code>lockedOutSlot: PlayerSlot | null</code>（単一値）</li>
+<li>P1 誤答 → <code>lockedOutSlot=&#39;P1&#39;</code></li>
+<li>P2 誤答 → <code>lockedOutSlot=&#39;P2&#39;</code>（P1 の情報が<strong>上書き</strong>されてしまう）</li>
+<li>結果、両者誤答なのに P1 が再度 buzz できる（= バグ）</li>
+<li>さらに、両者 lockedOut 状態を検出できないのでタイムアウトまで放置</li>
+</ul>
+<p><strong>修正</strong>: スロット別の独立フラグに変更。</p>
+<h4>型定義の変更</h4>
+<pre><code class="language-ts">// src/types/index.ts
+export interface GameRuntimeState {
+  ...
+  lockedOutP1: boolean;    // 🆕
+  lockedOutP2: boolean;    // 🆕
+  // lockedOutSlot: 削除
+}
+</code></pre>
+<h4>ストアの変更</h4>
+<pre><code class="language-ts">// src/stores/gameStore.ts / judge wrong
+const nextLockedP1 = slot === &#39;P1&#39; ? true : s.lockedOutP1;
+const nextLockedP2 = slot === &#39;P2&#39; ? true : s.lockedOutP2;
+const bothLocked = nextLockedP1 &amp;&amp; nextLockedP2;
+
+set({
+  config: updatedConfig,
+  phase: bothLocked ? &#39;REVEAL&#39; : &#39;PLAYING&#39;,
+  lockedOutP1: nextLockedP1,
+  lockedOutP2: nextLockedP2,
+  currentBuzzer: null,
+  buzzEvents: [],
+  timerStartedAt: bothLocked ? null : performance.now(),
+  usedPokemonIds: bothLocked
+    ? new Set([...s.usedPokemonIds, q.pokemonId])
+    : s.usedPokemonIds,
+});
+</code></pre>
+<ul>
+<li>両者ロックアウト → <code>phase: &#39;REVEAL&#39;</code> でポケモン公開、タイマー停止</li>
+<li>どちらか一方がまだならば通常通り PLAYING 継続</li>
+</ul>
+<pre><code class="language-ts">// buzz 判定も変更
+if (slot === &#39;P1&#39; &amp;&amp; s.lockedOutP1) return;
+if (slot === &#39;P2&#39; &amp;&amp; s.lockedOutP2) return;
+</code></pre>
+<pre><code class="language-ts">// loadNextQuestion / 初期状態もリセット
+set({
+  ...
+  lockedOutP1: false,
+  lockedOutP2: false,
+});
+</code></pre>
+<h4>UI への影響</h4>
+<ul>
+<li><code>ChoiceButtons</code> / <code>HostControlPanel</code> / <code>game/page.tsx</code> で <code>lockedOutSlot</code> を参照している箇所を <code>lockedOutP1</code>/<code>lockedOutP2</code> に置き換え</li>
+<li>「🔒 P1 はロックアウト中」の表示も両者個別に</li>
+</ul>
+<h4>テストへの影響</h4>
+<ul>
+<li><code>TC-Z-02</code>〜<code>TC-Z-03</code>：<code>lockedOutSlot</code> → <code>lockedOutP1</code>/<code>lockedOutP2</code></li>
+<li>新規テスト <strong>TC-Z-08</strong>：両者誤答で <code>phase === &#39;REVEAL&#39;</code> に遷移することを検証</li>
+</ul>
+<hr>
+<h3>④ 獲得ポイントをもっと目立たせる</h3>
+<p><strong>現状</strong>:</p>
+<ul>
+<li><code>ScoreBoard</code> 内で <code>ScoreFlash</code> が <code>+NNN</code> を 1.2 秒フラッシュ（小さい）</li>
+<li><code>DexRevealModal</code> には獲得ポイントが表示されていない</li>
+</ul>
+<p><strong>修正</strong>: REVEAL モーダル内に <strong>大きく獲得ポイントを表示</strong> し、計算内訳も見せる。</p>
+<pre><code class="language-tsx">// DexRevealModal に追加
+{gotPoints !== undefined &amp;&amp; gotPoints &gt; 0 &amp;&amp; (
+  &lt;div className=&quot;text-center bg-yellow-500/20 rounded-lg p-4 mb-4 border-2 border-yellow-400 animate-[popIn_0.5s_ease-out]&quot;&gt;
+    &lt;div className=&quot;text-sm opacity-75&quot;&gt;
+      🎉 {winnerName} がキャッチ！
+    &lt;/div&gt;
+    &lt;div className=&quot;text-5xl font-black text-yellow-300 my-1 tabular-nums&quot;&gt;
+      +{gotPoints} pt
+    &lt;/div&gt;
+    {breakdown &amp;&amp; (
+      &lt;div className=&quot;text-xs opacity-70 flex flex-wrap justify-center gap-x-3 gap-y-0.5&quot;&gt;
+        &lt;span&gt;基礎 {breakdown.base}&lt;/span&gt;
+        &lt;span&gt;× ズーム {breakdown.zoomMult.toFixed(2)}&lt;/span&gt;
+        {breakdown.buzzBonus &gt; 0 &amp;&amp; &lt;span&gt;+ 早押し {breakdown.buzzBonus}&lt;/span&gt;}
+        {breakdown.comboBonus &gt; 0 &amp;&amp; &lt;span&gt;+ コンボ {breakdown.comboBonus}&lt;/span&gt;}
+      &lt;/div&gt;
+    )}
+  &lt;/div&gt;
+)}
+
+{/* タイムアウト or 両者誤答の場合 */}
+{!gotPoints &amp;&amp; (
+  &lt;div className=&quot;text-center bg-red-500/20 rounded-lg p-3 mb-4 border border-red-400&quot;&gt;
+    &lt;div className=&quot;text-2xl font-bold text-red-300&quot;&gt;⏰ 誰も答えられず…&lt;/div&gt;
+    &lt;div className=&quot;text-sm opacity-75 mt-1&quot;&gt;正解は {pokemon.nameJa} でした&lt;/div&gt;
+  &lt;/div&gt;
+)}
+</code></pre>
+<p><strong>データの取り回し</strong>:</p>
+<ul>
+<li>現在 <code>Player.lastDelta</code> に獲得差分が入っている</li>
+<li>加えて <code>breakdown</code>（基礎・ズーム倍率・早押し・コンボ）を store に保存</li>
+<li>新しい型 <code>ScoreBreakdown</code> を追加：</li>
+</ul>
+<pre><code class="language-ts">// src/types/index.ts
+export interface ScoreBreakdown {
+  base: number;
+  zoomMult: number;
+  buzzBonus: number;
+  comboBonus: number;
+  total: number;
+}
+
+export interface Player {
+  ...
+  lastDelta: number;
+  lastBreakdown: ScoreBreakdown | null;  // 🆕
+}
+</code></pre>
+<ul>
+<li><code>judge(correct)</code> で計算後、<code>lastBreakdown</code> に保存</li>
+<li><code>DexRevealModal</code> で <code>winnerPlayer.lastBreakdown</code> を参照して内訳表示</li>
+</ul>
+<hr>
+<h3>⑤ TTS でタイプを読まない</h3>
+<p><strong>現状</strong>:</p>
+<pre><code class="language-ts">// src/components/DexRevealModal.tsx
+const text = `${pokemon.nameJa}。${pokemon.types.join(&#39;・&#39;)}タイプ。${pokemon.flavorText}`;
+</code></pre>
+<ul>
+<li>「ピカチュウ。でんき・フェアリータイプ。ほっぺたの…」と読む</li>
+<li>タイプ名の「でんき」は画面に表示されているので耳で聞く必要なし</li>
+<li>「フェアリー」「はがね」「スチール」など英語語彙が混じると読み上げが崩れる</li>
+</ul>
+<p><strong>修正</strong>: タイプ部分を読み上げ対象から削除（画面表示は維持）。</p>
+<pre><code class="language-ts">// 修正後
+const text = `${pokemon.nameJa}。${pokemon.flavorText}`;
+</code></pre>
+<ul>
+<li>画面の <code>&lt;span className=&quot;...&quot;&gt;{t}&lt;/span&gt;</code> によるタイプ表示は残す</li>
+<li>ふりがな付き（v7 以降の拡張ポイント）もこの機会に検討候補</li>
+</ul>
+<hr>
+<h3>⑥ TTS が 2 回読み上げる問題の解消</h3>
+<p><strong>原因の特定</strong>:</p>
+<pre><code class="language-tsx">// src/components/DexRevealModal.tsx
+useEffect(() =&gt; {
+  if (!ttsEnabled) return;
+  const tts = getTTS();
+  tts.speak(text, ...);
+  return () =&gt; tts.cancel();
+}, [pokemon, ttsEnabled, ttsRate]);
+</code></pre>
+<ul>
+<li>Next.js の <code>reactStrictMode: true</code> により、<strong>開発環境で useEffect が 2 回呼ばれる</strong></li>
+<li>初回 effect: <code>speak()</code> を呼ぶ（Web Speech API のキューに追加）</li>
+<li>cleanup: <code>cancel()</code> で消す（タイミングによっては既に発話開始済み）</li>
+<li>2 回目 effect: 再度 <code>speak()</code> → 場合によっては 2 回読まれる</li>
+</ul>
+<p><strong>修正</strong>: <code>useRef</code> で「このポケモンにつき1回しか speak しない」ようロック。</p>
+<pre><code class="language-tsx">// DexRevealModal.tsx 修正案
+const spokenRef = useRef&lt;number | null&gt;(null);
+
+useEffect(() =&gt; {
+  if (!ttsEnabled || !pokemon) return;
+  // 同じポケモンに対する2回目以降の呼び出しは無視（StrictMode 対策）
+  if (spokenRef.current === pokemon.id) return;
+  spokenRef.current = pokemon.id;
+
+  const tts = getTTS();
+  tts.cancel();                                          // 念のため先にキューをクリア
+  const text = `${pokemon.nameJa}。${pokemon.flavorText}`;  // ⑤の修正も同時適用
+  tts.speak(text, { rate: ttsRate, voice: &#39;kids&#39; });
+
+  return () =&gt; {
+    tts.cancel();
+  };
+}, [pokemon, ttsEnabled, ttsRate]);
+</code></pre>
+<ul>
+<li>初回 effect: <code>spokenRef.current = pokemon.id</code> にして speak</li>
+<li>cleanup が走っても <code>spokenRef.current</code> はそのまま</li>
+<li>2 回目 effect: 同じ pokemon.id なので早期 return → 2 回読まれない</li>
+<li>次の問題（pokemon.id 変化）: ref の値が違うので speak が新たに実行される</li>
+</ul>
+<p><strong>本番ビルドでも効く</strong>: 本番では StrictMode 二重実行はないので元々1回。ref のロックは不要だが副作用もないので安全に残す。</p>
+<hr>
+<h2>🗂 影響ファイル一覧</h2>
+<h3>修正</h3>
+<table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>内容</th>
+<th>規模</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src/types/index.ts</code></td>
+<td><code>ScoreBreakdown</code> 追加、<code>Player.lastBreakdown</code> 追加、<code>GameRuntimeState</code> の <code>lockedOutSlot</code> を <code>lockedOutP1</code>/<code>lockedOutP2</code> に</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/stores/gameStore.ts</code></td>
+<td><code>computeCurrentZoom</code> 並列化、<code>buzz</code> に elapsedBeforePause 保存、<code>judge(wrong)</code> で両者ロック判定＋ <code>bothLocked</code> で REVEAL 遷移、<code>lastBreakdown</code> 保存</td>
+<td>大</td>
+</tr>
+<tr>
+<td><code>src/stores/__tests__/gameStore.test.ts</code></td>
+<td><code>lockedOutSlot</code> → <code>lockedOutP1/P2</code>、TC-Z-08 新規、<code>computeCurrentZoom</code> テスト更新</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/app/game/page.tsx</code></td>
+<td>鳴き声再生を <code>pokemonId</code> 変化時のみに、<code>lockedOutSlot</code> 参照を修正</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/components/DexRevealModal.tsx</code></td>
+<td>TTS 二重実行防止、タイプ削除、獲得ポイント大表示エリア追加</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/components/ChoiceButtons.tsx</code></td>
+<td><code>lockedOutSlot</code> 依存の修正</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/components/SilhouetteCanvas.tsx</code></td>
+<td><code>isPaused</code>（JUDGING）判定の表記調整（任意）</td>
+<td>極小</td>
+</tr>
+</tbody></table>
+<h3>新規</h3>
+<p>なし（既存ファイルの修正のみ）</p>
+<hr>
+<h2>📋 テストへの影響</h2>
+<h3>既存テストの更新</h3>
+<table>
+<thead>
+<tr>
+<th>テスト</th>
+<th>変更理由</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TC-Z-02（誤答フロー）</td>
+<td><code>lockedOutSlot=&#39;P1&#39;</code> → <code>lockedOutP1=true, lockedOutP2=false</code></td>
+</tr>
+<tr>
+<td>TC-Z-03（ロックアウト中の buzz 無視）</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>computeCurrentZoom テスト</td>
+<td><code>t=2000 → 3.0</code> ではなく <code>t=2000 → easeOut 値</code>、<code>t=12000 → 1.0</code> は継続</td>
+</tr>
+</tbody></table>
+<h3>新規テスト</h3>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TC-Z-08</td>
+<td>両者誤答 → <code>phase === &#39;REVEAL&#39;</code>、<code>lockedOutP1 &amp;&amp; lockedOutP2</code>、<code>usedPokemonIds</code> に追加</td>
+</tr>
+<tr>
+<td>TC-Z-09</td>
+<td>誤答後の経過時間継続（<code>elapsedBeforePause</code> が正しく保持される）</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>🛠 実装順序</h2>
+<h3>ステップ1: スコア計算の情報充実（15 分）</h3>
+<ol>
+<li><code>ScoreBreakdown</code> 型追加</li>
+<li><code>calcCorrectDelta</code> が内訳も返すよう拡張（または並列関数追加）</li>
+<li><code>Player.lastBreakdown</code> フィールド追加</li>
+</ol>
+<h3>ステップ2: ストアのタイマー制御改修（15 分）</h3>
+<ol start="4">
+<li><code>buzz</code> で elapsedBeforePause 保存</li>
+<li><code>judge wrong</code> で timerStartedAt 再起動、elapsedBeforePause 保持</li>
+<li><code>computeCurrentZoom</code> を並列版に修正</li>
+<li>gameStore テストの該当箇所更新</li>
+</ol>
+<h3>ステップ3: 両者誤答フロー（15 分）</h3>
+<ol start="8">
+<li><code>lockedOutSlot</code> → <code>lockedOutP1</code> / <code>lockedOutP2</code> への変更</li>
+<li><code>judge wrong</code> で <code>bothLocked</code> 判定と REVEAL 遷移</li>
+<li>UI 側（ChoiceButtons / game/page.tsx）の参照書き換え</li>
+<li>TC-Z-08 / TC-Z-09 追加</li>
+</ol>
+<h3>ステップ4: UI 調整（15 分）</h3>
+<ol start="12">
+<li><code>DexRevealModal</code> に獲得ポイント大表示エリア</li>
+<li><code>DexRevealModal</code> の TTS テキストからタイプ削除</li>
+<li><code>DexRevealModal</code> の TTS 二重実行防止（<code>useRef</code>）</li>
+<li><code>game/page.tsx</code> の鳴き声再生を pokemonId 変化時のみに</li>
+</ol>
+<h3>ステップ5: テスト &amp; 動作確認（10 分）</h3>
+<ol start="16">
+<li>Unit テスト全PASS確認</li>
+<li>E2E テスト全PASS確認</li>
+<li>typecheck / lint 全クリア</li>
+<li>実機で：①ズームが最初から動く ②誤答後の継続 ③両者誤答で次の問題に進める ④獲得ポイント大表示 ⑤⑥TTS 確認</li>
+</ol>
+<p><strong>合計 70 分程度</strong></p>
+<hr>
+<h2>✅ 完走判定（v6）</h2>
+<ul>
+<li><input disabled="" type="checkbox"> 鳴き声の再生と同時にシルエットの縮小が始まる</li>
+<li><input disabled="" type="checkbox"> 鳴き声再生中にも最終的に全身見えるところまでズームアウトする（12 秒の間）</li>
+<li><input disabled="" type="checkbox"> P1 誤答後、P2 の解答権に移るとき鳴き声が再生され直さない</li>
+<li><input disabled="" type="checkbox"> P1 誤答後、P2 はズームが止まった位置から続きで見られる（最初に戻らない）</li>
+<li><input disabled="" type="checkbox"> 両プレイヤーが誤答した場合、即 REVEAL フェーズに遷移して答えが表示される</li>
+<li><input disabled="" type="checkbox"> 正解時、獲得ポイント <code>+NNN pt</code> が <strong>REVEAL モーダル内で大きく表示</strong>される</li>
+<li><input disabled="" type="checkbox"> 獲得ポイントの内訳（基礎・ズーム倍率・早押し・コンボ）が表示される</li>
+<li><input disabled="" type="checkbox"> タイムアウト/両者誤答時は「誰も答えられず…」と表示されポイント表示は出ない</li>
+<li><input disabled="" type="checkbox"> TTS が <strong>ポケモン名 → 図鑑説明文</strong> の順で読む（<strong>タイプは読まない</strong>）</li>
+<li><input disabled="" type="checkbox"> TTS が同じポケモンに対して <strong>1 回しか読み上げない</strong></li>
+<li><input disabled="" type="checkbox"> Unit テスト 55件（53→+2）全PASS</li>
+<li><input disabled="" type="checkbox"> E2E テスト 3件 全PASS</li>
+<li><input disabled="" type="checkbox"> <code>typecheck</code> / <code>lint</code> エラー 0</li>
+</ul>
+<hr>
+<h2>🚦 最終ご確認</h2>
+<p>以下の内容で <strong>Phase 7 実装</strong> に着手します。</p>
+<h3>確定事項</h3>
+<ol>
+<li>✅ ズーム開始を 0 秒時点からに（鳴き声と並列）</li>
+<li>✅ 誤答後のズームは止まった位置から継続</li>
+<li>✅ 両者誤答で即 REVEAL へ遷移</li>
+<li>✅ REVEAL モーダルに獲得ポイント大表示＋内訳</li>
+<li>✅ TTS からタイプ読み上げ削除</li>
+<li>✅ TTS 二重実行防止</li>
+</ol>
+<h3>軽微な選択（任意、スキップ可）</h3>
+<ul>
+<li>獲得ポイントの <strong>内訳表示</strong>（基礎 × ズーム × 早押し × コンボ）は必要 / 不要？<ul>
+<li>推奨：<strong>表示ありで実装</strong>。大人が見たときの納得感が高い。子どもはスコア大数字だけ見ればよい</li>
+</ul>
+</li>
+<li>両者誤答時のメッセージ文言: 「誰も答えられず…」で良い？それとも「両者不正解」「時間切れ」など？</li>
+</ul>
+<hr>
+<p><strong>「実装OK」</strong> でそのまま Phase 7 に着手します。調整点があればお申し付けください。</p>
+
+</body>
+</html>

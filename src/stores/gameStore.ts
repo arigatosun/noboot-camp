@@ -12,10 +12,11 @@ import type {
   PoolData,
   BBox,
   Rect,
+  RevealReason,
 } from '@/types';
 import { resolveBuzz } from '@/lib/state-machine';
 import { pickRandomId } from '@/lib/random-pool';
-import { calcCorrectDelta, calcWrongDelta, nextCombo as nextComboFn } from '@/lib/scoring';
+import { calcCorrectDelta, calcCorrectBreakdown, calcWrongDelta, nextCombo as nextComboFn } from '@/lib/scoring';
 import { useCollectionStore } from '@/stores/collectionStore';
 
 export interface DifficultyProfile {
@@ -46,7 +47,9 @@ export interface GameState {
   buzzEvents: BuzzEvent[];
   currentBuzzer: PlayerSlot | null;
   usedPokemonIds: Set<PokemonId>;
-  lockedOutSlot: PlayerSlot | null;
+  lockedOutP1: boolean;       // v6.1
+  lockedOutP2: boolean;       // v6.1
+  revealReason: RevealReason; // v6.1
 
   // actions
   startSession: (config: SessionConfig, master: PokemonMaster[], pools?: Partial<Record<DifficultyLevel, PoolData>>) => void;
@@ -79,7 +82,9 @@ const initialState = {
   buzzEvents: [],
   currentBuzzer: null,
   usedPokemonIds: new Set<PokemonId>(),
-  lockedOutSlot: null,
+  lockedOutP1: false,
+  lockedOutP2: false,
+  revealReason: null as RevealReason,
 };
 
 function shuffle<T>(arr: T[]): T[] {
@@ -136,15 +141,13 @@ function buildQuestionSync(
 }
 
 /**
- * ズームアニメーションの進捗から現在のズーム倍率を計算
- * - 0〜3秒：初期ズームを維持
- * - 3〜12秒：ease-out で 1.0 まで補間
+ * ズームアニメーションの進捗から現在のズーム倍率を計算（v6.1）
+ * - 0〜12秒：鳴き声と並列で ease-out で 1.0 まで補間
  */
 export function computeCurrentZoom(elapsedMs: number, q: Question): number {
   const t = elapsedMs / 1000;
-  if (t < 3) return q.initialZoom;
   if (t >= 12) return 1.0;
-  const p = (t - 3) / 9;
+  const p = t / 12;
   const easeOut = 1 - Math.pow(1 - p, 2);
   return q.initialZoom - (q.initialZoom - 1.0) * easeOut;
 }
@@ -202,7 +205,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       elapsedBeforePause: 0,
       buzzEvents: [],
       currentBuzzer: null,
-      lockedOutSlot: null,
+      lockedOutP1: false,
+      lockedOutP2: false,
+      revealReason: null,
     });
   },
 
@@ -228,7 +233,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   buzz: (slot) => {
     const s = get();
     if (s.phase !== 'PLAYING') return;
-    if (s.lockedOutSlot === slot) return;
+    if (slot === 'P1' && s.lockedOutP1) return;
+    if (slot === 'P2' && s.lockedOutP2) return;
     if (!s.currentQuestion) return;
     const now = performance.now();
     const elapsed = s.elapsedBeforePause + (now - (s.timerStartedAt ?? now));
@@ -243,6 +249,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       currentBuzzer: winner,
       phase: 'JUDGING',
       pausedAt: now,
+      // v6.1: buzz 時点の経過時間を保存し、JUDGING 中はタイマー停止
+      elapsedBeforePause: elapsed,
+      timerStartedAt: null,
     });
   },
 
@@ -282,13 +291,14 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     if (correct) {
       const newCombo = nextComboFn(player.combo, true);
-      const delta = calcCorrectDelta(
+      const breakdown = calcCorrectBreakdown(
         player.difficulty,
         ev.zoomAtBuzz,
         ev.remainingSec,
         newCombo,
         false
       );
+      const delta = breakdown.total;
       const updatedConfig = updatePlayerInConfig(cfg, slot, {
         score: player.score + delta,
         combo: newCombo,
@@ -296,6 +306,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         caughtIds: [...player.caughtIds, q.pokemonId],
         attemptedCount: player.attemptedCount + 1,
         lastDelta: delta,
+        lastBreakdown: breakdown,
       });
       try {
         useCollectionStore.getState().addCatch(q.pokemonId, slot);
@@ -303,6 +314,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       set({
         config: updatedConfig,
         phase: 'REVEAL',
+        revealReason: 'correct',
         usedPokemonIds: new Set([...s.usedPokemonIds, q.pokemonId]),
       });
     } else {
@@ -313,14 +325,21 @@ export const useGameStore = create<GameState>((set, get) => ({
         wrongCount: player.wrongCount + 1,
         attemptedCount: player.attemptedCount + 1,
         lastDelta: wrongDelta,
+        lastBreakdown: null,
       });
+      // v6.1: 両者ロックアウト判定はあるが即 REVEAL しない
+      // → ズーム継続、タイムアウトで両者不正解として遷移する
+      const nextLockedP1 = slot === 'P1' ? true : s.lockedOutP1;
+      const nextLockedP2 = slot === 'P2' ? true : s.lockedOutP2;
       set({
         config: updatedConfig,
         phase: 'PLAYING',
-        lockedOutSlot: slot,
+        lockedOutP1: nextLockedP1,
+        lockedOutP2: nextLockedP2,
         currentBuzzer: null,
         buzzEvents: [],
         timerStartedAt: performance.now(),
+        // elapsedBeforePause は保持（②の対応）
       });
     }
   },
@@ -349,12 +368,17 @@ export const useGameStore = create<GameState>((set, get) => ({
         timeoutCount: p.timeoutCount + 1,
         combo: 0, // タイムアップでコンボリセット（公平性）
         lastDelta: 0,
+        lastBreakdown: null,
       })) as [Player, Player];
       nextConfig = { ...cfg, players };
     }
+    // v6.1: 両者ロックアウト済みなら「両者不正解」、そうでなければ「時間切れ」
+    const reason: RevealReason =
+      s.lockedOutP1 && s.lockedOutP2 ? 'both_wrong' : 'timeout';
     set({
       config: nextConfig,
       phase: 'REVEAL',
+      revealReason: reason,
       usedPokemonIds: new Set([...s.usedPokemonIds, s.currentQuestion.pokemonId]),
     });
   },
@@ -363,7 +387,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     const s = get();
     const nextIdx = s.questionIndex + 1;
     if (nextIdx >= (s.config?.questionCount ?? 10)) {
-      set({ phase: 'GAME_OVER' });
+      set({ phase: 'GAME_OVER', revealReason: null });
     } else {
       set({
         questionIndex: nextIdx,
@@ -371,7 +395,9 @@ export const useGameStore = create<GameState>((set, get) => ({
         currentQuestion: null,
         buzzEvents: [],
         currentBuzzer: null,
-        lockedOutSlot: null,
+        lockedOutP1: false,
+        lockedOutP2: false,
+        revealReason: null,
       });
     }
   },

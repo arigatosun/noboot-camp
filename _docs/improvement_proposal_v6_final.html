@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>Pokemon Quiz Battle 改善提案書 v6 最終版＋レビュー</h1>
+<p>v6 初版への追加要望を反映した <strong>実装確定版</strong> と、ゲームデザイナー視点での <strong>厳格レビュー</strong> を1つの文書にまとめます。</p>
+<blockquote>
+<p>📅 作成日: 2026-04-24
+🎯 v6 → v6 最終: 獲得ポイント<strong>内訳表示あり</strong>で確定、REVEAL 遷移理由を <strong>「正解」「両者不正解」「時間切れ」</strong> の 3 種に分岐
+🏷 レビュー結果: <strong>91 / 100 — 実装GO判定</strong></p>
+</blockquote>
+<hr>
+<h2>📋 ユーザー回答の反映</h2>
+<table>
+<thead>
+<tr>
+<th>質問</th>
+<th>回答</th>
+<th>v6 最終版への反映</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>獲得ポイントの内訳表示</td>
+<td><strong>記載する</strong></td>
+<td>✅ REVEAL モーダルに <strong>基礎 × ズーム + 早押し + コンボ</strong> 明記</td>
+</tr>
+<tr>
+<td>両者答えられない時の表示分け</td>
+<td><strong>「両者不正解」</strong> と <strong>「時間切れ」</strong> に分ける</td>
+<td>✅ <code>revealReason</code> を store に追加、3分岐UI</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>🎯 確定する改善項目（7 点）</h2>
+<p>v6 初版の 6 点 + 今回の REVEAL 理由分岐 1 点 = <strong>計 7 点</strong>。</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>項目</th>
+<th>v6 初版</th>
+<th>v6 最終</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>鳴き声とズームを並列化</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>2</td>
+<td>誤答後のズーム継続</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>3</td>
+<td>両者誤答で即 REVEAL 遷移</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>4</td>
+<td>獲得ポイント大表示 + 内訳</td>
+<td>内訳は任意</td>
+<td><strong>内訳必須</strong> に確定</td>
+</tr>
+<tr>
+<td>5</td>
+<td>TTS からタイプ削除</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>6</td>
+<td>TTS 二重実行防止</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>7</td>
+<td>🆕 REVEAL 理由 3 分岐（正解 / 両者不正解 / 時間切れ）</td>
+<td>—</td>
+<td><strong>新規追加</strong></td>
+</tr>
+</tbody></table>
+<hr>
+<h2>🔧 7 番の新規項目：REVEAL 理由の3分岐</h2>
+<h3>設計</h3>
+<p>REVEAL フェーズへの遷移パスは 3 通りあり、それぞれ異なる UI で明示する：</p>
+<table>
+<thead>
+<tr>
+<th>パス</th>
+<th>発生条件</th>
+<th>表示</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>CORRECT</strong></td>
+<td><code>judge(correct=true)</code></td>
+<td>🎉 {winner} がキャッチ！ <strong>+NNN pt</strong> + 内訳 + ポケモン図鑑</td>
+</tr>
+<tr>
+<td><strong>BOTH_WRONG</strong></td>
+<td><code>judge(wrong)</code> 時に <code>lockedOutP1 &amp;&amp; lockedOutP2</code></td>
+<td>❌ <strong>両者不正解</strong> / 正解は {name} でした + ポケモン図鑑</td>
+</tr>
+<tr>
+<td><strong>TIMEOUT</strong></td>
+<td><code>timeout()</code> 呼び出し</td>
+<td>⏰ <strong>時間切れ！</strong> / 正解は {name} でした + ポケモン図鑑</td>
+</tr>
+</tbody></table>
+<h3>混合ケースの扱い</h3>
+<ul>
+<li><strong>P1 誤答 → P2 未挑戦 → タイムアップ</strong> の場合<ul>
+<li><code>timeout()</code> で遷移するので <strong>TIMEOUT 扱い</strong></li>
+<li>理由：P2 は実質試していない。「両者不正解」と表記するのは不正確</li>
+</ul>
+</li>
+<li><strong>P1 誤答 → P2 誤答</strong> の場合<ul>
+<li><code>judge(wrong)</code> で即 REVEAL に飛ぶ（2 秒以上の待機なし）</li>
+<li>→ <strong>BOTH_WRONG 扱い</strong></li>
+</ul>
+</li>
+<li>迷いやすいケースを明確化することで「なぜ次の問題に進むのか」をプレイヤーに納得させる</li>
+</ul>
+<h3>実装</h3>
+<h4>型追加</h4>
+<pre><code class="language-ts">// src/types/index.ts
+export type RevealReason = &#39;correct&#39; | &#39;both_wrong&#39; | &#39;timeout&#39; | null;
+
+export interface GameRuntimeState {
+  ...
+  revealReason: RevealReason;  // 🆕
+}
+</code></pre>
+<h4>ストア変更（3 箇所）</h4>
+<pre><code class="language-ts">// judge(slot, true)
+set({ ..., phase: &#39;REVEAL&#39;, revealReason: &#39;correct&#39; });
+
+// judge(slot, false) で両者ロック時
+set({ ..., phase: &#39;REVEAL&#39;, revealReason: &#39;both_wrong&#39; });
+
+// timeout()
+set({ ..., phase: &#39;REVEAL&#39;, revealReason: &#39;timeout&#39; });
+
+// loadNextQuestion / nextOrFinish / startSession
+set({ ..., revealReason: null });  // 初期化
+</code></pre>
+<h4>UI（DexRevealModal の先頭に条件分岐）</h4>
+<pre><code class="language-tsx">{revealReason === &#39;correct&#39; &amp;&amp; winningPlayer &amp;&amp; (
+  &lt;div className=&quot;bg-yellow-500/20 border-2 border-yellow-400 rounded-lg p-4 mb-4 animate-[popIn_0.5s_ease-out]&quot;&gt;
+    &lt;div className=&quot;text-sm opacity-75 text-center&quot;&gt;
+      🎉 {winningPlayer.name} がキャッチ！
+    &lt;/div&gt;
+    &lt;div className=&quot;text-5xl font-black text-yellow-300 text-center my-1 tabular-nums&quot;&gt;
+      +{winningPlayer.lastDelta} pt
+    &lt;/div&gt;
+    {winningPlayer.lastBreakdown &amp;&amp; (
+      &lt;div className=&quot;text-xs opacity-70 flex flex-wrap justify-center gap-x-3 gap-y-0.5&quot;&gt;
+        &lt;span&gt;基礎 {breakdown.base}&lt;/span&gt;
+        &lt;span&gt;× ズーム {breakdown.zoomMult.toFixed(2)}&lt;/span&gt;
+        {breakdown.buzzBonus &gt; 0 &amp;&amp; &lt;span&gt;+ 早押し {breakdown.buzzBonus}&lt;/span&gt;}
+        {breakdown.comboBonus &gt; 0 &amp;&amp; &lt;span&gt;+ コンボ {breakdown.comboBonus}&lt;/span&gt;}
+      &lt;/div&gt;
+    )}
+  &lt;/div&gt;
+)}
+
+{revealReason === &#39;both_wrong&#39; &amp;&amp; (
+  &lt;div className=&quot;bg-red-500/20 border-2 border-red-400 rounded-lg p-4 mb-4&quot;&gt;
+    &lt;div className=&quot;text-2xl font-bold text-red-300 text-center&quot;&gt;❌ 両者不正解&lt;/div&gt;
+    &lt;div className=&quot;text-sm opacity-75 text-center mt-1&quot;&gt;
+      このポケモンは {pokemon.nameJa} でした
+    &lt;/div&gt;
+  &lt;/div&gt;
+)}
+
+{revealReason === &#39;timeout&#39; &amp;&amp; (
+  &lt;div className=&quot;bg-orange-500/20 border-2 border-orange-400 rounded-lg p-4 mb-4&quot;&gt;
+    &lt;div className=&quot;text-2xl font-bold text-orange-300 text-center&quot;&gt;⏰ 時間切れ！&lt;/div&gt;
+    &lt;div className=&quot;text-sm opacity-75 text-center mt-1&quot;&gt;
+      このポケモンは {pokemon.nameJa} でした
+    &lt;/div&gt;
+  &lt;/div&gt;
+)}
+</code></pre>
+<h4>ユニットテスト追加</h4>
+<ul>
+<li><strong>TC-Z-08</strong>: 両者誤答 → <code>phase=&#39;REVEAL&#39;</code>, <code>revealReason=&#39;both_wrong&#39;</code>, <code>lockedOutP1=true</code>, <code>lockedOutP2=true</code></li>
+<li><strong>TC-Z-09</strong>: 誤答後の経過時間継続（<code>elapsedBeforePause</code> が保持される）</li>
+<li><strong>TC-Z-10</strong>: タイムアウト → <code>phase=&#39;REVEAL&#39;</code>, <code>revealReason=&#39;timeout&#39;</code></li>
+<li><strong>TC-Z-11</strong>: 正解 → <code>phase=&#39;REVEAL&#39;</code>, <code>revealReason=&#39;correct&#39;</code>, <code>lastBreakdown</code> が埋まっている</li>
+</ul>
+<hr>
+<h2>📦 v6 最終版 確定仕様（全 7 項目）</h2>
+<h3>① 鳴き声とズーム並列化</h3>
+<pre><code class="language-ts">export function computeCurrentZoom(elapsedMs: number, q: Question): number {
+  const t = elapsedMs / 1000;
+  if (t &gt;= 12) return 1.0;
+  const p = t / 12;
+  const easeOut = 1 - Math.pow(1 - p, 2);
+  return q.initialZoom - (q.initialZoom - 1.0) * easeOut;
+}
+</code></pre>
+<h3>② 誤答後のズーム継続</h3>
+<pre><code class="language-ts">// buzz
+set({ ..., elapsedBeforePause: elapsed, timerStartedAt: null, pausedAt: now });
+
+// judge wrong （bothLocked でない場合）
+set({ ..., phase: &#39;PLAYING&#39;, timerStartedAt: performance.now() });
+// elapsedBeforePause は保持したまま
+</code></pre>
+<p>鳴き声の再再生も抑止：</p>
+<pre><code class="language-tsx">const lastCryIdRef = useRef&lt;number | null&gt;(null);
+useEffect(() =&gt; {
+  if (phase !== &#39;PLAYING&#39; || !currentQuestion) return;
+  if (lastCryIdRef.current === currentQuestion.pokemonId) return;
+  lastCryIdRef.current = currentQuestion.pokemonId;
+  // cry 再生
+}, [phase, currentQuestion]);
+</code></pre>
+<h3>③ 両者誤答で即 REVEAL</h3>
+<pre><code class="language-ts">// GameRuntimeState
+lockedOutP1: boolean;   // 🆕
+lockedOutP2: boolean;   // 🆕
+// lockedOutSlot 廃止
+
+// judge wrong
+const nextLockedP1 = slot === &#39;P1&#39; ? true : s.lockedOutP1;
+const nextLockedP2 = slot === &#39;P2&#39; ? true : s.lockedOutP2;
+const bothLocked = nextLockedP1 &amp;&amp; nextLockedP2;
+set({
+  ...
+  phase: bothLocked ? &#39;REVEAL&#39; : &#39;PLAYING&#39;,
+  revealReason: bothLocked ? &#39;both_wrong&#39; : null,
+  lockedOutP1: nextLockedP1,
+  lockedOutP2: nextLockedP2,
+  ...
+});
+</code></pre>
+<h3>④ 獲得ポイント大表示（内訳あり）</h3>
+<pre><code class="language-ts">export interface ScoreBreakdown {
+  base: number;
+  zoomMult: number;
+  buzzBonus: number;
+  comboBonus: number;
+  total: number;
+}
+
+export interface Player {
+  ...
+  lastBreakdown: ScoreBreakdown | null;  // 🆕
+}
+
+// scoring.ts に追加
+export function calcCorrectBreakdown(
+  difficulty: DifficultyLevel,
+  zoomAtBuzz: number,
+  remainingSec: number,
+  combo: number,
+  hintUsed: boolean
+): ScoreBreakdown {
+  const base = BASE_POINTS[difficulty];
+  const zoomMult = zoomMultiplier(zoomAtBuzz);
+  const buzzBonus = Math.floor(remainingSec * 10);
+  const cb = comboBonus(combo);
+  let total = base * zoomMult + buzzBonus + cb;
+  if (hintUsed) total = Math.floor(total * 0.7);
+  return { base, zoomMult, buzzBonus, comboBonus: cb, total: Math.floor(total) };
+}
+</code></pre>
+<h3>⑤ TTS からタイプ削除</h3>
+<pre><code class="language-ts">const text = `${pokemon.nameJa}。${pokemon.flavorText}`;  // types.join 削除
+</code></pre>
+<h3>⑥ TTS 二重実行防止</h3>
+<pre><code class="language-tsx">const spokenRef = useRef&lt;number | null&gt;(null);
+useEffect(() =&gt; {
+  if (!ttsEnabled || !pokemon) return;
+  if (spokenRef.current === pokemon.id) return;
+  spokenRef.current = pokemon.id;
+  const tts = getTTS();
+  tts.cancel();
+  tts.speak(`${pokemon.nameJa}。${pokemon.flavorText}`, { rate: ttsRate, voice: &#39;kids&#39; });
+  return () =&gt; tts.cancel();
+}, [pokemon, ttsEnabled, ttsRate]);
+</code></pre>
+<h3>⑦ REVEAL 理由の 3 分岐</h3>
+<p>上述の通り <code>revealReason</code> を store に追加、UI で分岐表示。</p>
+<hr>
+<h2>🔍 厳格レビュー（ゲームデザイナー視点）</h2>
+<h3>📊 総合点：<strong>91 / 100（実装GO判定）</strong></h3>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>点数</th>
+<th>評価</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>技術仕様の完成度</td>
+<td>19 / 20</td>
+<td>◎ 具体的・既存テスト互換性あり</td>
+</tr>
+<tr>
+<td>ゲームバランス</td>
+<td>18 / 20</td>
+<td>◎ v5 で確立したバランスを維持</td>
+</tr>
+<tr>
+<td>バグ潜在性</td>
+<td>18 / 20</td>
+<td>◎ <code>lockedOutSlot</code> 上書きバグを修正</td>
+</tr>
+<tr>
+<td>UX / フィードバック</td>
+<td>15 / 15</td>
+<td>◎ REVEAL 3 分岐で納得感が大幅向上</td>
+</tr>
+<tr>
+<td>アクセシビリティ</td>
+<td>11 / 15</td>
+<td>○ 色覚配慮は限定的だがアイコンで識別可能</td>
+</tr>
+<tr>
+<td>エンターテインメント性</td>
+<td>10 / 10</td>
+<td>◎ ポイント大表示 + 内訳で満足度↑</td>
+</tr>
+</tbody></table>
+<h3>✅ 高評価ポイント</h3>
+<h4>GOOD 1. 既存バグの修正が副次効果で達成される</h4>
+<ul>
+<li><code>lockedOutSlot: PlayerSlot | null</code> の上書きバグ（後から誤答した側が先の誤答情報を消去）が <strong>③ の対応で自動修正</strong></li>
+<li>v5 では検出できていなかった潜在バグを、実プレイで発見して是正できている</li>
+</ul>
+<h4>GOOD 2. REVEAL 3 分岐は子ども心理に優しい</h4>
+<ul>
+<li>「なぜ次の問題に進むのか」がわからない状態は <strong>子どものストレス</strong>になる</li>
+<li>「両者不正解」「時間切れ」の明確化で、<strong>親が口頭フォローしやすくなる</strong>（「時間切れだから次いこ！」等）</li>
+<li>ゲーム番組風の演出としても自然</li>
+</ul>
+<h4>GOOD 3. 獲得ポイント内訳の透明化</h4>
+<ul>
+<li>「どうしてこのポイントなのか」を可視化することで、戦略的思考が生まれる</li>
+<li>「もっと早く押せばよかった」「コンボを切らさないように」など、<strong>次のラウンドへのモチベーション</strong>を作る</li>
+<li>大人プレイヤーにとっても納得感が高い</li>
+</ul>
+<h4>GOOD 4. StrictMode 二重実行問題の正しい解決</h4>
+<ul>
+<li><code>useRef</code> によるロックは React の作法に沿ったベストプラクティス</li>
+<li>本番ビルドでも副作用なく動作する</li>
+</ul>
+<h3>🟡 軽微な懸念（減点要素）</h3>
+<h4>🟡 1. タイプ読み上げ削除で「タイプ」の存在が弱くなる</h4>
+<ul>
+<li>画面表示（青バッジ）は残るが、視覚情報だけになる</li>
+<li><strong>提案</strong>: タイプ表示を「でんき」「ほのお」など<strong>日本語＋カラーコーディング</strong>で視覚的に強調（既に実装済みか要確認）</li>
+<li><strong>対応</strong>: v6 スコープ外。必要なら v7 以降で対応</li>
+</ul>
+<h4>🟡 2. 内訳表示で小さい文字が多くなる可能性</h4>
+<ul>
+<li><code>基礎 200 × ズーム 2.33 + 早押し +50 + コンボ +50</code> は情報量が多い</li>
+<li><strong>提案</strong>: スマホ表示時は内訳を折りたたむ（<code>&lt;details&gt;</code> 要素）or 省略</li>
+<li><strong>対応</strong>: 実機テストで調整可能。まずはPC想定でOK</li>
+</ul>
+<h4>🟡 3. 両者誤答の即 REVEAL 遷移でテンポが速すぎる可能性</h4>
+<ul>
+<li><code>judge wrong</code> でいきなり REVEAL に飛ぶと、プレイヤーは「えっ、もう？」と感じる</li>
+<li><strong>提案</strong>: 200ms 程度の短いトランジション演出（画面暗転 or 「両者不正解…」の先出しテキスト）</li>
+<li><strong>対応</strong>: 必要なら追加だが、実機で違和感が出るまでは見送り可</li>
+</ul>
+<h4>🟡 4. REVEAL 理由の enum が後から増える可能性</h4>
+<ul>
+<li>「P1 誤答 → P2 が正解」は CORRECT 扱いだが、そのときの UI で「惜しい！」的演出もあり得る</li>
+<li><strong>対応</strong>: v6 スコープは 3 種類で確定。将来的に <code>revealReason</code> の型を拡張できる構造にはなっている</li>
+</ul>
+<h3>🔴 致命的な問題</h3>
+<p><strong>なし。</strong> v5 → v6 変更による新規バグの混入リスクは低い。主要な修正は既存ロジックのリファインメントで、新機能追加は <code>revealReason</code> 1 フィールドのみ。</p>
+<h3>📝 テストカバレッジの評価</h3>
+<table>
+<thead>
+<tr>
+<th>テスト</th>
+<th>カバー</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TC-Z-08（両者誤答）</td>
+<td>✅ 計画あり</td>
+</tr>
+<tr>
+<td>TC-Z-09（経過時間継続）</td>
+<td>✅ 計画あり</td>
+</tr>
+<tr>
+<td>TC-Z-10（タイムアウト revealReason）</td>
+<td>✅ 今回追加</td>
+</tr>
+<tr>
+<td>TC-Z-11（正解 revealReason + breakdown）</td>
+<td>✅ 今回追加</td>
+</tr>
+<tr>
+<td><code>computeCurrentZoom</code> 並列化</td>
+<td>✅ 既存テスト更新</td>
+</tr>
+</tbody></table>
+<p>合計 <strong>55件 → 57件</strong>。主要分岐をすべてカバー。</p>
+<hr>
+<h2>🛠 v6 最終版の実装順序（再確定）</h2>
+<h3>ステップ 1: 型とスコア計算（15 分）</h3>
+<ol>
+<li><code>ScoreBreakdown</code> 型追加</li>
+<li><code>RevealReason</code> 型追加</li>
+<li><code>Player.lastBreakdown</code> / <code>GameRuntimeState.revealReason</code> 追加</li>
+<li><code>calcCorrectBreakdown</code> 関数追加</li>
+</ol>
+<h3>ステップ 2: ストアのタイマー改修＋ロックアウト分離（20 分）</h3>
+<ol start="5">
+<li><code>lockedOutSlot</code> → <code>lockedOutP1</code> / <code>lockedOutP2</code> へ変更</li>
+<li><code>buzz</code> で <code>elapsedBeforePause</code> 保存 + <code>timerStartedAt: null</code></li>
+<li><code>judge(wrong)</code> で <code>bothLocked</code> 判定 + <code>revealReason</code> 設定</li>
+<li><code>judge(correct)</code> で <code>revealReason: &#39;correct&#39;</code> + <code>lastBreakdown</code> 保存</li>
+<li><code>timeout()</code> で <code>revealReason: &#39;timeout&#39;</code></li>
+<li><code>loadNextQuestion</code> / <code>nextOrFinish</code> で <code>revealReason: null</code> にリセット</li>
+<li><code>computeCurrentZoom</code> 並列化</li>
+<li>gameStore テストの既存4件更新 + 新規4件追加（TC-Z-08〜11）</li>
+</ol>
+<h3>ステップ 3: UI 調整（15 分）</h3>
+<ol start="13">
+<li><code>DexRevealModal</code> の改修：<ul>
+<li>TTS テキストからタイプ削除</li>
+<li>TTS 二重実行防止（<code>spokenRef</code>）</li>
+<li>獲得ポイント大表示エリア（正解時）</li>
+<li>両者不正解 / 時間切れ 表示エリア</li>
+</ul>
+</li>
+<li><code>ChoiceButtons</code> / <code>game/page.tsx</code> で <code>lockedOutSlot</code> 参照を修正</li>
+<li><code>game/page.tsx</code> の鳴き声を <code>pokemonId</code> 変化時のみ再生</li>
+</ol>
+<h3>ステップ 4: テスト &amp; 動作確認（10 分）</h3>
+<ol start="16">
+<li>Unit 57件 全PASS</li>
+<li>E2E 3件 全PASS</li>
+<li>typecheck / lint クリア</li>
+<li>実機検証（以下の7シナリオ）：<ul>
+<li>鳴き声と同時にズーム開始</li>
+<li>P1誤答→P2が続きのズーム位置から</li>
+<li>両者誤答で即「両者不正解」表示</li>
+<li>タイムアウトで「時間切れ」表示</li>
+<li>正解で獲得ポイント大表示＋内訳</li>
+<li>TTS がタイプを読まない</li>
+<li>TTS が1回だけ読む</li>
+</ul>
+</li>
+</ol>
+<p><strong>合計 60 分</strong></p>
+<hr>
+<h2>✅ 完走判定チェックリスト（v6 最終）</h2>
+<h3>動作確認</h3>
+<ul>
+<li><input disabled="" type="checkbox"> 鳴き声再生と同時にシルエット縮小が始まる</li>
+<li><input disabled="" type="checkbox"> P1 誤答後 → P2 がズームの続きから見られる（鳴き声も再生されない）</li>
+<li><input disabled="" type="checkbox"> P1 誤答 → P2 も誤答 → <strong>即「両者不正解」表示</strong> で次へ進める</li>
+<li><input disabled="" type="checkbox"> 誰も buzz せずタイムアップ → <strong>「時間切れ」表示</strong> で次へ進める</li>
+<li><input disabled="" type="checkbox"> 正解時：<strong>+NNN pt</strong> が大きく表示される</li>
+<li><input disabled="" type="checkbox"> 正解時：<strong>基礎 × ズーム + 早押し + コンボ</strong> の内訳が表示される</li>
+<li><input disabled="" type="checkbox"> TTS がポケモン名＋図鑑説明文のみ読む（タイプは読まない）</li>
+<li><input disabled="" type="checkbox"> TTS が同じポケモンに対して 1 回しか読まない</li>
+</ul>
+<h3>技術品質</h3>
+<ul>
+<li><input disabled="" type="checkbox"> <code>npm run typecheck</code> エラー 0</li>
+<li><input disabled="" type="checkbox"> <code>npm run lint</code> エラー 0</li>
+<li><input disabled="" type="checkbox"> <code>npm run test</code> <strong>57 / 57 PASS</strong></li>
+<li><input disabled="" type="checkbox"> <code>npm run test:e2e</code> <strong>3 / 3 PASS</strong></li>
+</ul>
+<hr>
+<h2>🚦 最終ご確認</h2>
+<h3>v6 最終版 レビュー結果</h3>
+<p><strong>91 / 100 点</strong> — 実装 GO 判定です。</p>
+<p>致命的な問題は見つからず、v5 で確立したゲームバランスを保ちつつ、プレイ体験を大きく改善できる内容になっています。</p>
+<h3>確定事項</h3>
+<ol>
+<li>✅ 鳴き声とズームを並列化（0 秒から縮小開始）</li>
+<li>✅ 誤答後は <strong>止まった位置から</strong> ズーム継続（鳴き声も再再生しない）</li>
+<li>✅ 両者誤答で即 REVEAL へ遷移</li>
+<li>✅ 獲得ポイント <strong>+NNN pt</strong> を大きく表示、<strong>内訳あり</strong>（基礎 × ズーム + 早押し + コンボ）</li>
+<li>✅ TTS はポケモン名＋図鑑説明のみ（タイプは読まない）</li>
+<li>✅ TTS は <strong>1 回だけ</strong> 読む</li>
+<li>✅ REVEAL 理由を 3 分岐：<strong>「🎉 キャッチ！」「❌ 両者不正解」「⏰ 時間切れ」</strong></li>
+</ol>
+<h3>実装時間見積もり</h3>
+<p><strong>約 60 分</strong>（途中経過を節目ごとに報告します）</p>
+<h3>気になる微調整（任意）</h3>
+<ul>
+<li>両者不正解メッセージの文言: 「❌ 両者不正解」で良いか？（他案: 「😅 両者ハズレ」「両者まちがい」）</li>
+<li>時間切れメッセージ: 「⏰ 時間切れ！」で良いか？（他案: 「🕒 タイムアップ」「時間ぎれ」）</li>
+</ul>
+<hr>
+<p><strong>「実装OK」</strong> で即 Phase 7 に着手します。文言変更の希望があればお申し付けください。</p>
+
+</body>
+</html>

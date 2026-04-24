@@ -25,6 +25,16 @@ export interface PokemonMaster {
 export type DifficultyLevel = 'kids' | 'normal' | 'hard' | 'gachi';
 export type PlayerSlot = 'P1' | 'P2';
 
+export interface ScoreBreakdown {
+  base: number;
+  zoomMult: number;
+  buzzBonus: number;
+  comboBonus: number;
+  total: number;
+}
+
+export type RevealReason = 'correct' | 'both_wrong' | 'timeout' | null;
+
 export interface Player {
   slot: PlayerSlot;
   name: string;
@@ -40,6 +50,7 @@ export interface Player {
   maxCombo: number;
   attemptedCount: number;
   lastDelta: number;   // スコアフラッシュ表示用（直近の得点変動）
+  lastBreakdown: ScoreBreakdown | null;  // v6.1: REVEAL モーダルでの内訳表示用
 }
 
 export interface HostProfile {
@@ -128,7 +139,11 @@ export interface GameRuntimeState {
   buzzEvents: BuzzEvent[];
   currentBuzzer: PlayerSlot | null;
   usedPokemonIds: Set<PokemonId>;
-  lockedOutSlot: PlayerSlot | null;
+  // v6.1: スロット別にロックアウト状態を独立管理
+  lockedOutP1: boolean;
+  lockedOutP2: boolean;
+  // v6.1: REVEAL に遷移した理由
+  revealReason: RevealReason;
 }
 
 // ========== 永続化 ==========

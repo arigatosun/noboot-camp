@@ -47,8 +47,8 @@ export default function SetupPage() {
     const config: SessionConfig = {
       host: { name: hostName },
       players: [
-        { slot: 'P1', name: p1Name, color: 'blue', difficulty, buzzerKey: 'Q', score: 0, combo: 0, caughtIds: [], wrongCount: 0, timeoutCount: 0, maxCombo: 0, attemptedCount: 0, lastDelta: 0 },
-        { slot: 'P2', name: p2Name, color: 'red', difficulty, buzzerKey: 'P', score: 0, combo: 0, caughtIds: [], wrongCount: 0, timeoutCount: 0, maxCombo: 0, attemptedCount: 0, lastDelta: 0 },
+        { slot: 'P1', name: p1Name, color: 'blue', difficulty, buzzerKey: 'Q', score: 0, combo: 0, caughtIds: [], wrongCount: 0, timeoutCount: 0, maxCombo: 0, attemptedCount: 0, lastDelta: 0, lastBreakdown: null },
+        { slot: 'P2', name: p2Name, color: 'red', difficulty, buzzerKey: 'P', score: 0, combo: 0, caughtIds: [], wrongCount: 0, timeoutCount: 0, maxCombo: 0, attemptedCount: 0, lastDelta: 0, lastBreakdown: null },
       ],
       questionCount,
       timeLimitPerQuestion: 12,

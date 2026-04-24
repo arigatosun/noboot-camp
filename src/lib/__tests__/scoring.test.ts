@@ -25,6 +25,7 @@ function makePlayer(overrides: Partial<Player> = {}): Player {
     maxCombo: 0,
     attemptedCount: 0,
     lastDelta: 0,
+    lastBreakdown: null,
     ...overrides,
   };
 }

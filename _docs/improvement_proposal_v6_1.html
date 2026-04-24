@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>Pokemon Quiz Battle 改善提案書 v6.1（補遺）</h1>
+<p>v6 最終版からの <strong>軽微だが重要な 1 点の変更</strong> を記した補足仕様書。v6 最終版と併せて実装する。</p>
+<blockquote>
+<p>📅 作成日: 2026-04-24
+🎯 v6 最終版 → v6.1: 両者誤答時の REVEAL タイミングを<strong>即時</strong>から<strong>ズーム完了（＝タイムアウト）時</strong>に変更
+🏷 実装計画: v6 最終版と同じステップに吸収、<strong>追加工数ほぼゼロ</strong></p>
+</blockquote>
+<hr>
+<h2>🎯 変更点</h2>
+<h3>従来（v6 最終版）</h3>
+<pre><code>P1 誤答 → P2 誤答 → ❌ 即 REVEAL（両者不正解）
+</code></pre>
+<h3>新仕様（v6.1）</h3>
+<pre><code>P1 誤答 → P2 誤答 → ズーム継続（誰も buzz できない）
+  → zoom が 1.0 に到達（= タイムアップ）→ ❌ REVEAL（両者不正解）
+</code></pre>
+<h3>変更の狙い</h3>
+<ul>
+<li>両者誤答直後に即正解を見せてしまうと「<strong>もう少し考えれば分かったのに…</strong>」という惜しい体験を奪う</li>
+<li>全身が見えるまでズームを続けることで、<strong>「あっ、それか！」のアハ体験</strong>を残す</li>
+<li>次の問題に行く前に納得感も醸成される</li>
+</ul>
+<hr>
+<h2>🔧 実装への影響（v6 最終版からの差分）</h2>
+<h3>差分はストアの 2 箇所のみ</h3>
+<h4>変更 1: <code>judge(slot, false)</code> の分岐ロジック削除</h4>
+<p><strong>v6 最終版（削除）</strong>:</p>
+<pre><code class="language-ts">const bothLocked = nextLockedP1 &amp;&amp; nextLockedP2;
+set({
+  ...
+  phase: bothLocked ? &#39;REVEAL&#39; : &#39;PLAYING&#39;,
+  revealReason: bothLocked ? &#39;both_wrong&#39; : null,
+  ...
+});
+</code></pre>
+<p><strong>v6.1（シンプル化）</strong>:</p>
+<pre><code class="language-ts">set({
+  ...
+  phase: &#39;PLAYING&#39;,                 // 常に PLAYING、即 REVEAL しない
+  lockedOutP1: nextLockedP1,
+  lockedOutP2: nextLockedP2,
+  currentBuzzer: null,
+  buzzEvents: [],
+  timerStartedAt: performance.now(),
+  // elapsedBeforePause は保持（②の対応）
+});
+</code></pre>
+<p>両者ロックアウトになっても PLAYING を継続。buzz 関数で両者ロック判定済みなので、誰も早押しできない状態で自然にズームが進む。</p>
+<h4>変更 2: <code>timeout()</code> で REVEAL 理由を判定</h4>
+<pre><code class="language-ts">timeout: () =&gt; {
+  const s = get();
+  if (s.phase !== &#39;PLAYING&#39;) return;
+  if (!s.currentQuestion) return;
+  // lockedOut 状態で REVEAL 理由を決定
+  const reason: RevealReason =
+    s.lockedOutP1 &amp;&amp; s.lockedOutP2 ? &#39;both_wrong&#39; : &#39;timeout&#39;;
+  ...
+  set({
+    ...
+    phase: &#39;REVEAL&#39;,
+    revealReason: reason,
+    usedPokemonIds: new Set([...s.usedPokemonIds, s.currentQuestion.pokemonId]),
+  });
+},
+</code></pre>
+<ul>
+<li><strong>両者ロック済み</strong> → <code>revealReason=&#39;both_wrong&#39;</code>（両者不正解として表示）</li>
+<li><strong>P1 or P2 がまだ試していない</strong> → <code>revealReason=&#39;timeout&#39;</code>（時間切れとして表示）</li>
+</ul>
+<h3>UI への影響</h3>
+<p>ゲーム中のロックアウト表示を<strong>両者ロック時に専用メッセージ</strong>にする：</p>
+<pre><code class="language-tsx">{phase === &#39;PLAYING&#39; &amp;&amp; (lockedOutP1 || lockedOutP2) &amp;&amp; (
+  &lt;div className=&quot;text-center text-xs animate-pulse&quot;&gt;
+    {lockedOutP1 &amp;&amp; lockedOutP2 ? (
+      &lt;span className=&quot;text-orange-300&quot;&gt;
+        🔒 両者ロックアウト中 — 時間切れまで答えは出ません
+      &lt;/span&gt;
+    ) : (
+      &lt;span className=&quot;text-red-300&quot;&gt;
+        🔒 {lockedOutP1 ? &#39;P1&#39; : &#39;P2&#39;} はロックアウト — もう一方が早押しできます
+      &lt;/span&gt;
+    )}
+  &lt;/div&gt;
+)}
+</code></pre>
+<h3>テストへの影響</h3>
+<p>v6 最終版で予定した <code>TC-Z-08</code> の内容が変わる：</p>
+<p><strong>v6 最終版の TC-Z-08</strong>:</p>
+<blockquote>
+<p>両者誤答 → <code>phase=&#39;REVEAL&#39;</code>, <code>revealReason=&#39;both_wrong&#39;</code></p>
+</blockquote>
+<p><strong>v6.1 の TC-Z-08</strong>:</p>
+<blockquote>
+<p>両者誤答 → <code>phase=&#39;PLAYING&#39;</code>（継続）, <code>lockedOutP1=true, lockedOutP2=true</code></p>
+</blockquote>
+<p>追加で <strong>TC-Z-10-b</strong>:</p>
+<blockquote>
+<p>両者ロック中に <code>timeout()</code> → <code>phase=&#39;REVEAL&#39;</code>, <code>revealReason=&#39;both_wrong&#39;</code></p>
+</blockquote>
+<p>合計テスト数: 55 → <strong>57件</strong>（v6 最終版と同じ）</p>
+<hr>
+<h2>✅ 更新した完走判定</h2>
+<ul>
+<li><input disabled="" type="checkbox"> 鳴き声再生と同時にシルエット縮小が始まる</li>
+<li><input disabled="" type="checkbox"> P1 誤答後 → P2 がズームの続きから見られる</li>
+<li><input disabled="" type="checkbox"> <strong>P1 誤答 → P2 誤答 → ズーム継続でフルボディ到達 → 「両者不正解」表示</strong> 🆕</li>
+<li><input disabled="" type="checkbox"> 誰も buzz せずタイムアップ → 「時間切れ」表示</li>
+<li><input disabled="" type="checkbox"> 正解時：+NNN pt 大表示 + 内訳</li>
+<li><input disabled="" type="checkbox"> TTS がタイプを読まない、1 回だけ読む</li>
+<li><input disabled="" type="checkbox"> Unit 57件・E2E 3件 全PASS</li>
+<li><input disabled="" type="checkbox"> typecheck / lint クリア</li>
+</ul>
+<hr>
+<h2>🚦 結論</h2>
+<ul>
+<li><strong>v6 最終版の方針は維持</strong>。違いはストア内の 2 箇所の分岐条件のみ</li>
+<li><strong>追加工数はほぼゼロ</strong>（むしろロジックがシンプルに）</li>
+<li>ユーザー体験としては大幅に改善（惜しさ演出・納得感）</li>
+</ul>
+<p>→ v6.1 仕様で Phase 7 実装に着手します。</p>
+
+</body>
+</html>
