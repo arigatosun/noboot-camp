@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>🧪 Pokemon Quiz Battle テスト設計書</h1>
+<blockquote>
+<p><strong>対象読者：</strong> テスト設計を初めて行うエンジニア
+<strong>前提：</strong> 設計書 <code>pokemon_quiz_design.md</code> v1.8 を実装する直前の段階
+<strong>ゴール：</strong> 自律実装と並行してテストが走り、品質を担保できる状態を作る</p>
+</blockquote>
+<hr>
+<h1>📖 Part 1：テスト設計の基礎（5分で読める）</h1>
+<h2>1.1 テストって何のためにやるの？</h2>
+<p>テストは「バグを見つける活動」だと思われがちですが、本質は <strong>3つの役割</strong> があります。</p>
+<table>
+<thead>
+<tr>
+<th>役割</th>
+<th>何をするか</th>
+<th>例（本プロジェクト）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>🔍 <strong>バグ検出</strong></td>
+<td>コードの不具合を見つける</td>
+<td>スコア計算が間違っていないか</td>
+</tr>
+<tr>
+<td>📋 <strong>仕様確認</strong></td>
+<td>「こう動くべき」を明文化</td>
+<td>「誤答したら-50pt」を実行コードで証明</td>
+</tr>
+<tr>
+<td>🛡 <strong>回帰防止</strong></td>
+<td>修正で他が壊れないか監視</td>
+<td>UI調整でスコアロジックが崩れていないか</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>初心者へのアドバイス：</strong>
+最初は「バグを見つける」ではなく <strong>「仕様を書く代わりにテストを書く」</strong> と考えると取り組みやすいです。</p>
+</blockquote>
+<h2>1.2 テストの種類（3分類だけ覚えればOK）</h2>
+<pre><code>         ▲
+        ╱ ╲         少ない・遅い・全体的
+       ╱E2E╲        ← ユーザーが触るフローを検証
+      ╱─────╲
+     ╱ 結合  ╲      ← 複数の部品を組み合わせて検証
+    ╱─────────╲
+   ╱  単体      ╲    ← 関数1つだけを検証
+  ╱──────────────╲   多い・速い・部分的
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>種類</th>
+<th>英語名</th>
+<th>何を見るか</th>
+<th>本プロジェクトの例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>🧩 <strong>単体テスト</strong></td>
+<td>Unit Test</td>
+<td>関数1つの入出力</td>
+<td><code>zoomMultiplier(4.0) === 3.0</code> を検証</td>
+</tr>
+<tr>
+<td>🔗 <strong>結合テスト</strong></td>
+<td>Integration Test</td>
+<td>複数モジュールの協調</td>
+<td>Zustandストアで状態遷移が正しく連鎖するか</td>
+</tr>
+<tr>
+<td>🎮 <strong>E2Eテスト</strong></td>
+<td>End-to-End Test</td>
+<td>ユーザー操作の一連</td>
+<td>Q キー押下 → 正解判定 → 図鑑点灯まで</td>
+</tr>
+</tbody></table>
+<h2>1.3 テスト設計の5ステップ（初めての人向け）</h2>
+<p>以下を <strong>順番通りに</strong> やれば誰でもテスト設計できます。</p>
+<pre><code>Step 1: テスト対象を洗い出す
+   ↓ （何をテストする？）
+Step 2: テスト観点を抽出する
+   ↓ （どんな観点で見る？）
+Step 3: テストケースを作る
+   ↓ （具体的な入出力は？）
+Step 4: 優先順位をつける
+   ↓ （全部は無理、どれから？）
+Step 5: 実行計画を立てる
+   ↓ （いつ誰が？）
+</code></pre>
+<h3>各ステップの具体例（zoomMultiplier関数を例に）</h3>
+<p><strong>Step 1: テスト対象を洗い出す</strong></p>
+<blockquote>
+<p><code>src/lib/scoring.ts</code> の <code>zoomMultiplier(zoom: number): number</code></p>
+</blockquote>
+<p><strong>Step 2: テスト観点を抽出する</strong>
+以下の観点で見る：</p>
+<ul>
+<li>✅ <strong>正常系</strong>：仕様通りの入力で仕様通りの出力になるか</li>
+<li>⚠️ <strong>境界値</strong>：最小値/最大値/境目で正しく動くか</li>
+<li>🚫 <strong>異常系</strong>：仕様外の入力が来たときに壊れないか</li>
+</ul>
+<p><strong>Step 3: テストケースを作る</strong></p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>観点</th>
+<th>入力</th>
+<th>期待値</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>正常系</td>
+<td><code>zoom = 1.0</code></td>
+<td><code>1.0</code></td>
+<td>付録I</td>
+</tr>
+<tr>
+<td>2</td>
+<td>正常系</td>
+<td><code>zoom = 4.0</code></td>
+<td><code>3.0</code></td>
+<td>付録I</td>
+</tr>
+<tr>
+<td>3</td>
+<td>正常系（中間）</td>
+<td><code>zoom = 2.5</code></td>
+<td><code>2.0</code></td>
+<td>線形補間</td>
+</tr>
+<tr>
+<td>4</td>
+<td>境界値（下限外）</td>
+<td><code>zoom = 0.5</code></td>
+<td><code>1.0</code></td>
+<td>clamp処理</td>
+</tr>
+<tr>
+<td>5</td>
+<td>境界値（上限外）</td>
+<td><code>zoom = 5.0</code></td>
+<td><code>3.0</code></td>
+<td>clamp処理</td>
+</tr>
+</tbody></table>
+<p><strong>Step 4: 優先順位をつける</strong></p>
+<ul>
+<li>🔴 High：スコア計算ロジック（ゲームの根幹）</li>
+<li>🟡 Medium：状態遷移（誤動作するとバグに見える）</li>
+<li>🟢 Low：UI演出（手動確認でもOK）</li>
+</ul>
+<p><strong>Step 5: 実行計画を立てる</strong></p>
+<ul>
+<li>単体テストは Vitest でCI時に自動実行</li>
+<li>E2Eは実装完了後に手動 + Playwrightで一部自動化</li>
+</ul>
+<h2>1.4 「どこから手をつけたらいいか分からない」への回答</h2>
+<p>初心者が最もつまづくポイントです。答えはシンプル：</p>
+<h3>🎯 最初の一手：「純粋関数から」</h3>
+<p>純粋関数 = 「入力が同じなら必ず同じ出力を返し、副作用がない関数」</p>
+<p>本プロジェクトの純粋関数の例：</p>
+<ul>
+<li><code>zoomMultiplier(zoom)</code> — 入力1つ、出力1つ</li>
+<li><code>comboBonus(combo)</code> — 同上</li>
+<li><code>calcCorrectDelta(...)</code> — 入力数個、出力1つ</li>
+<li><code>resolveBuzz(events)</code> — 入力配列、出力1つ</li>
+</ul>
+<p>これらは <strong>テストが超簡単</strong> で、しかも <strong>ゲームの根幹ロジック</strong> なので、効果が高い。</p>
+<pre><code class="language-typescript">// これだけでテスト完成
+test(&#39;zoomMultiplier returns 3.0 at zoom=4.0&#39;, () =&gt; {
+  expect(zoomMultiplier(4.0)).toBe(3.0);
+});
+</code></pre>
+<blockquote>
+<p><strong>初心者への鉄則：</strong>
+<strong>最初は純粋関数に絞ってOK</strong>。UI・非同期・外部連携は後回しで十分です。</p>
+</blockquote>
+<hr>
+<h1>🎯 Part 2：本プロジェクトのテスト戦略</h1>
+<h2>2.1 テスト方針</h2>
+<p>本プロジェクトは <strong>「自律実装＋自動テスト」</strong> を両立させるため、以下の方針を採用します。</p>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>方針</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>テスト駆動度</strong></td>
+<td>テストファースト寄り（実装前にテストケースを用意しておき、実装者（Claude Code）がテストを通す形で進める）</td>
+</tr>
+<tr>
+<td><strong>カバレッジ目標</strong></td>
+<td>コア純粋関数：90%以上 / ストア：80%以上 / UI：主要動線のみ</td>
+</tr>
+<tr>
+<td><strong>自動/手動の切り分け</strong></td>
+<td>ロジック＝自動、演出＝手動、外部API＝モック</td>
+</tr>
+<tr>
+<td><strong>テストのタイミング</strong></td>
+<td><code>npm run typecheck &amp;&amp; npm run test</code> を都度実行、CI化は任意</td>
+</tr>
+</tbody></table>
+<h2>2.2 テストの優先度と範囲</h2>
+<h3>🔴 <strong>必須（MVP完走判定に含める）</strong></h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>対象</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>T1</td>
+<td>付録I スコア計算関数群</td>
+<td>ゲームの根幹、バグると体験が壊れる</td>
+</tr>
+<tr>
+<td>T2</td>
+<td>付録C <code>resolveBuzz</code> 同時押し判定</td>
+<td>家族で揉める原因になる</td>
+</tr>
+<tr>
+<td>T3</td>
+<td>付録H <code>pickRandomId</code> 重複排除</td>
+<td>同じポケモンが2回出ないことの保証</td>
+</tr>
+<tr>
+<td>T4</td>
+<td>付録K Zustand ストアの状態遷移</td>
+<td>ゲーム進行の正しさ</td>
+</tr>
+<tr>
+<td>T5</td>
+<td>付録A.6 <code>computeBoundingBox</code></td>
+<td>画像処理、数値が正しくないと切り出しが崩れる</td>
+</tr>
+</tbody></table>
+<h3>🟡 <strong>推奨（余裕があれば）</strong></h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>対象</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>T6</td>
+<td><code>computeCurrentZoom</code> 時間補間</td>
+<td>アニメーションの時間依存バグ検出</td>
+</tr>
+<tr>
+<td>T7</td>
+<td>Claude API レスポンスのパース</td>
+<td>想定外フォーマットへの耐性</td>
+</tr>
+<tr>
+<td>T8</td>
+<td>TTS フォールバック（付録G.1）</td>
+<td>環境依存バグの早期発見</td>
+</tr>
+</tbody></table>
+<h3>🟢 <strong>手動でOK（自動化コスパが悪い）</strong></h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>対象</th>
+<th>手段</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>T9</td>
+<td>図鑑ライティング演出</td>
+<td>実機で目視確認</td>
+</tr>
+<tr>
+<td>T10</td>
+<td>鳴き声・効果音の再生</td>
+<td>実機で耳で確認</td>
+</tr>
+<tr>
+<td>T11</td>
+<td>ズームアウトアニメの滑らかさ</td>
+<td>実機で目視確認</td>
+</tr>
+<tr>
+<td>T12</td>
+<td>読み上げの声色・速度</td>
+<td>実機で耳で確認</td>
+</tr>
+</tbody></table>
+<h2>2.3 使うツール</h2>
+<table>
+<thead>
+<tr>
+<th>種類</th>
+<th>ツール</th>
+<th>採用理由</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>テストランナー</strong></td>
+<td>Vitest 1.6</td>
+<td>Jest互換、Next.jsで動作実績、高速</td>
+</tr>
+<tr>
+<td><strong>アサーション</strong></td>
+<td>Vitest標準 (<code>expect</code>)</td>
+<td>追加ライブラリ不要</td>
+</tr>
+<tr>
+<td><strong>DOM/Component</strong></td>
+<td>@testing-library/react 16</td>
+<td>React公式推奨</td>
+</tr>
+<tr>
+<td><strong>E2E</strong></td>
+<td>Playwright 1.45</td>
+<td>Next.js公式推奨、クロスブラウザ</td>
+</tr>
+<tr>
+<td><strong>モック</strong></td>
+<td>Vitest <code>vi.mock</code></td>
+<td>Zustandストア・fetch・Claude APIをモック</td>
+</tr>
+</tbody></table>
+<h3>追加パッケージ（既存の付録A.3 package.jsonに追記）</h3>
+<pre><code class="language-json">{
+  &quot;devDependencies&quot;: {
+    &quot;vitest&quot;: &quot;1.6.0&quot;,
+    &quot;@vitest/ui&quot;: &quot;1.6.0&quot;,
+    &quot;@testing-library/react&quot;: &quot;16.0.0&quot;,
+    &quot;@testing-library/jest-dom&quot;: &quot;6.4.6&quot;,
+    &quot;@testing-library/user-event&quot;: &quot;14.5.2&quot;,
+    &quot;jsdom&quot;: &quot;24.1.0&quot;,
+    &quot;@playwright/test&quot;: &quot;1.45.0&quot;
+  },
+  &quot;scripts&quot;: {
+    &quot;test&quot;: &quot;vitest run&quot;,
+    &quot;test:watch&quot;: &quot;vitest&quot;,
+    &quot;test:ui&quot;: &quot;vitest --ui&quot;,
+    &quot;test:e2e&quot;: &quot;playwright test&quot;
+  }
+}
+</code></pre>
+<hr>
+<h1>🧩 Part 3：単体テストの設計（純粋関数）</h1>
+<h2>3.1 付録I <code>scoring.ts</code> のテスト</h2>
+<h3>対象関数</h3>
+<ul>
+<li><code>zoomMultiplier(zoom)</code></li>
+<li><code>comboBonus(combo)</code></li>
+<li><code>calcCorrectDelta(difficulty, zoomAtBuzz, remainingSec, combo, hintUsed)</code></li>
+<li><code>calcWrongDelta()</code></li>
+<li><code>nextCombo(prev, correct)</code></li>
+<li><code>perfectBonus(player, totalQuestions)</code></li>
+</ul>
+<h3>テストケース</h3>
+<p><strong>TC-I-01: zoomMultiplier の正常系（3点）</strong></p>
+<table>
+<thead>
+<tr>
+<th>入力 <code>zoom</code></th>
+<th>期待値</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1.0</td>
+<td>1.0</td>
+<td>式の下限</td>
+</tr>
+<tr>
+<td>4.0</td>
+<td>3.0</td>
+<td>式の上限</td>
+</tr>
+<tr>
+<td>2.5</td>
+<td>2.0</td>
+<td>線形補間の中間値（<code>1 + (1.5/3)*2 = 2.0</code>）</td>
+</tr>
+</tbody></table>
+<p><strong>TC-I-02: zoomMultiplier の境界値（2点）</strong></p>
+<table>
+<thead>
+<tr>
+<th>入力 <code>zoom</code></th>
+<th>期待値</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0.5</td>
+<td>1.0</td>
+<td>下限 clamp</td>
+</tr>
+<tr>
+<td>5.0</td>
+<td>3.0</td>
+<td>上限 clamp</td>
+</tr>
+</tbody></table>
+<p><strong>TC-I-03: comboBonus（3点）</strong></p>
+<table>
+<thead>
+<tr>
+<th>入力 <code>combo</code></th>
+<th>期待値</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>2</td>
+<td>0</td>
+</tr>
+<tr>
+<td>3</td>
+<td>50</td>
+</tr>
+<tr>
+<td>5</td>
+<td>150</td>
+</tr>
+</tbody></table>
+<p><strong>TC-I-04: calcCorrectDelta の典型ケース</strong></p>
+<table>
+<thead>
+<tr>
+<th>ケース</th>
+<th>difficulty</th>
+<th>zoom</th>
+<th>remainSec</th>
+<th>combo</th>
+<th>hintUsed</th>
+<th>期待値</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>キッズ・全身</td>
+<td>kids</td>
+<td>1.0</td>
+<td>0</td>
+<td>1</td>
+<td>false</td>
+<td>100</td>
+</tr>
+<tr>
+<td>ふつう・最大ズーム早押し</td>
+<td>normal</td>
+<td>4.0</td>
+<td>10</td>
+<td>1</td>
+<td>false</td>
+<td>200×3+100=700</td>
+</tr>
+<tr>
+<td>ガチ・5連続コンボ</td>
+<td>gachi</td>
+<td>4.0</td>
+<td>5</td>
+<td>5</td>
+<td>false</td>
+<td>500×3+50+150=1700</td>
+</tr>
+<tr>
+<td>ヒント使用で30%減</td>
+<td>normal</td>
+<td>1.0</td>
+<td>0</td>
+<td>1</td>
+<td>true</td>
+<td>Math.floor(200 × 0.7)=140</td>
+</tr>
+</tbody></table>
+<p><strong>TC-I-05: nextCombo（2点）</strong></p>
+<table>
+<thead>
+<tr>
+<th>prev</th>
+<th>correct</th>
+<th>期待値</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>3</td>
+<td>true</td>
+<td>4</td>
+</tr>
+<tr>
+<td>3</td>
+<td>false</td>
+<td>0</td>
+</tr>
+</tbody></table>
+<h3>Vitestのテストコード例（これを <code>src/lib/__tests__/scoring.test.ts</code> に書く）</h3>
+<pre><code class="language-typescript">import { describe, it, expect } from &#39;vitest&#39;;
+import {
+  zoomMultiplier, comboBonus, calcCorrectDelta,
+  calcWrongDelta, nextCombo, perfectBonus,
+} from &#39;../scoring&#39;;
+
+describe(&#39;scoring.ts&#39;, () =&gt; {
+  describe(&#39;zoomMultiplier&#39;, () =&gt; {
+    it.each([
+      [1.0, 1.0],
+      [4.0, 3.0],
+      [2.5, 2.0],
+    ])(&#39;zoom=%f → %f&#39;, (zoom, expected) =&gt; {
+      expect(zoomMultiplier(zoom)).toBeCloseTo(expected, 5);
+    });
+
+    it(&#39;clamps below 1.0 to 1.0&#39;, () =&gt; {
+      expect(zoomMultiplier(0.5)).toBe(1.0);
+    });
+    it(&#39;clamps above 4.0 to 3.0&#39;, () =&gt; {
+      expect(zoomMultiplier(5.0)).toBe(3.0);
+    });
+  });
+
+  describe(&#39;comboBonus&#39;, () =&gt; {
+    it(&#39;returns 0 when combo &lt; 3&#39;, () =&gt; {
+      expect(comboBonus(2)).toBe(0);
+    });
+    it(&#39;returns 50 when 3 &lt;= combo &lt; 5&#39;, () =&gt; {
+      expect(comboBonus(3)).toBe(50);
+      expect(comboBonus(4)).toBe(50);
+    });
+    it(&#39;returns 150 when combo &gt;= 5&#39;, () =&gt; {
+      expect(comboBonus(5)).toBe(150);
+      expect(comboBonus(10)).toBe(150);
+    });
+  });
+
+  describe(&#39;calcCorrectDelta&#39;, () =&gt; {
+    it(&#39;minimum case (kids, zoom=1.0, no bonus)&#39;, () =&gt; {
+      expect(calcCorrectDelta(&#39;kids&#39;, 1.0, 0, 1, false)).toBe(100);
+    });
+    it(&#39;reduces 30% when hint used&#39;, () =&gt; {
+      expect(calcCorrectDelta(&#39;normal&#39;, 1.0, 0, 1, true)).toBe(140);
+    });
+    it(&#39;gachi max zoom with 5-combo&#39;, () =&gt; {
+      // 500*3 + 50 + 150 = 1700
+      expect(calcCorrectDelta(&#39;gachi&#39;, 4.0, 5, 5, false)).toBeGreaterThanOrEqual(1700);
+    });
+  });
+
+  describe(&#39;nextCombo&#39;, () =&gt; {
+    it(&#39;increments on correct&#39;, () =&gt; {
+      expect(nextCombo(3, true)).toBe(4);
+    });
+    it(&#39;resets on wrong&#39;, () =&gt; {
+      expect(nextCombo(3, false)).toBe(0);
+    });
+  });
+});
+</code></pre>
+<h2>3.2 付録C <code>state-machine.ts</code> の <code>resolveBuzz</code> テスト</h2>
+<h3>対象</h3>
+<p>付録C.2 の同時押し判定アルゴリズム</p>
+<h3>テストケース</h3>
+<p><strong>TC-C-01: 単独早押し</strong></p>
+<ul>
+<li>入力：<code>[{ slot: &#39;P1&#39;, timestamp: 1000, ... }]</code></li>
+<li>期待値：<code>&#39;P1&#39;</code></li>
+</ul>
+<p><strong>TC-C-02: 明確な先着差</strong></p>
+<ul>
+<li>入力：P1=1000, P2=1050（50ms差）</li>
+<li>期待値：<code>&#39;P1&#39;</code>（10ms を超えるので先着）</li>
+</ul>
+<p><strong>TC-C-03: 同着（10ms以内）</strong></p>
+<ul>
+<li>入力：P1=1000, P2=1005（5ms差）</li>
+<li>期待値：<code>&#39;P1&#39;</code> または <code>&#39;P2&#39;</code>（ランダム）</li>
+<li>検証方法：100回実行し、両者が少なくとも30回以上選ばれることを確認</li>
+</ul>
+<h3>コード例</h3>
+<pre><code class="language-typescript">import { describe, it, expect } from &#39;vitest&#39;;
+import { resolveBuzz } from &#39;../state-machine&#39;;
+
+describe(&#39;resolveBuzz&#39;, () =&gt; {
+  it(&#39;returns the only buzzer if alone&#39;, () =&gt; {
+    expect(resolveBuzz([
+      { slot: &#39;P1&#39;, timestamp: 1000, zoomAtBuzz: 3.0, remainingSec: 8 }
+    ])).toBe(&#39;P1&#39;);
+  });
+
+  it(&#39;returns earliest when diff &gt; 10ms&#39;, () =&gt; {
+    expect(resolveBuzz([
+      { slot: &#39;P2&#39;, timestamp: 1050, zoomAtBuzz: 3.0, remainingSec: 8 },
+      { slot: &#39;P1&#39;, timestamp: 1000, zoomAtBuzz: 3.0, remainingSec: 8 },
+    ])).toBe(&#39;P1&#39;);
+  });
+
+  it(&#39;randomly picks within 10ms window&#39;, () =&gt; {
+    const counts = { P1: 0, P2: 0 };
+    for (let i = 0; i &lt; 200; i++) {
+      const winner = resolveBuzz([
+        { slot: &#39;P1&#39;, timestamp: 1000, zoomAtBuzz: 3.0, remainingSec: 8 },
+        { slot: &#39;P2&#39;, timestamp: 1005, zoomAtBuzz: 3.0, remainingSec: 8 },
+      ]);
+      counts[winner]++;
+    }
+    expect(counts.P1).toBeGreaterThan(50);
+    expect(counts.P2).toBeGreaterThan(50);
+  });
+});
+</code></pre>
+<h2>3.3 付録H <code>random-pool.ts</code> のテスト</h2>
+<h3>テストケース</h3>
+<p><strong>TC-H-01: 重複排除</strong></p>
+<ul>
+<li>プール = <code>[1, 2, 3, 4, 5]</code>、excluded = <code>{1, 2}</code></li>
+<li>期待値：3, 4, 5のいずれか</li>
+</ul>
+<p><strong>TC-H-02: プール枯渇</strong></p>
+<ul>
+<li>プール = <code>[1, 2]</code>、excluded = <code>{1, 2}</code></li>
+<li>期待値：<code>null</code></li>
+</ul>
+<p><strong>TC-H-03: 重み付き抽選の偏り</strong></p>
+<ul>
+<li>プール = <code>[{id:1, weight:10}, {id:2, weight:1}]</code></li>
+<li>1000回実行して id=1 が800回以上出ることを確認</li>
+</ul>
+<h2>3.4 付録A.6 <code>silhouette.ts</code> のテスト</h2>
+<p>画像処理系は jsdom では Canvas APIが制限されるため、<strong>簡易モック</strong> で検証：</p>
+<p><strong>TC-S-01: <code>computeBoundingBox</code> — 既知の画像</strong></p>
+<ul>
+<li>256x256 の PNG（中央128x128が不透明、周囲透過）を用意</li>
+<li>期待値：<code>{x:64, y:64, w:128, h:128}</code> ±1 誤差まで許容</li>
+</ul>
+<p><strong>TC-S-02: <code>pickCropRect</code> — 範囲内に収まる</strong></p>
+<ul>
+<li>bbox = <code>{x:0, y:0, w:100, h:100}</code>、zoomLevel=4</li>
+<li>期待値：<code>w===25 &amp;&amp; h===25 &amp;&amp; 0&lt;=x&lt;=75 &amp;&amp; 0&lt;=y&lt;=75</code></li>
+<li>100回実行して境界違反がないことを確認</li>
+</ul>
+<hr>
+<h1>🔗 Part 4：結合テスト（Zustandストア）</h1>
+<h2>4.1 付録K gameStore のテスト方針</h2>
+<p>Zustandストアは <strong>実コード（関数群）</strong> なので、テストも普通の単体テストの感覚で書けます。</p>
+<pre><code class="language-typescript">import { useGameStore } from &#39;@/stores/gameStore&#39;;
+
+beforeEach(() =&gt; {
+  useGameStore.setState(initialState); // 毎回リセット
+});
+</code></pre>
+<h2>4.2 主要シナリオ</h2>
+<p><strong>TC-Z-01: 正解フロー</strong></p>
+<pre><code>初期化 → loadNextQuestion → startPlaying → buzz(&#39;P1&#39;) → judge(&#39;P1&#39;, true)
+</code></pre>
+<p>期待値：</p>
+<ul>
+<li><code>phase === &#39;REVEAL&#39;</code></li>
+<li><code>players[0].score &gt; 0</code></li>
+<li><code>players[0].caughtIds.includes(questionPokemonId)</code></li>
+<li><code>usedPokemonIds</code> に問題のIDが追加されている</li>
+</ul>
+<p><strong>TC-Z-02: 誤答フロー</strong></p>
+<pre><code>初期化 → loadNextQuestion → startPlaying → buzz(&#39;P1&#39;) → judge(&#39;P1&#39;, false)
+</code></pre>
+<p>期待値：</p>
+<ul>
+<li><code>phase === &#39;PLAYING&#39;</code></li>
+<li><code>lockedOutSlot === &#39;P1&#39;</code></li>
+<li><code>players[0].score === -50</code></li>
+<li><code>players[0].combo === 0</code></li>
+</ul>
+<p><strong>TC-Z-03: ロックアウト中のbuzz無視</strong></p>
+<pre><code>lockedOutSlot=&#39;P1&#39; の状態で buzz(&#39;P1&#39;)
+</code></pre>
+<p>期待値：<code>phase</code> は変化しない</p>
+<p><strong>TC-Z-04: ポーズ中のbuzz無視（付録C.1修正後の挙動）</strong></p>
+<pre><code>phase=&#39;PAUSED&#39; で buzz(&#39;P1&#39;)
+</code></pre>
+<p>期待値：<code>phase === &#39;PAUSED&#39;</code> のまま</p>
+<p><strong>TC-Z-05: タイムアウト</strong></p>
+<pre><code>phase=&#39;PLAYING&#39; で timeout()
+</code></pre>
+<p>期待値：</p>
+<ul>
+<li><code>phase === &#39;REVEAL&#39;</code></li>
+<li>スコア変動なし</li>
+<li><code>usedPokemonIds</code> にIDが追加</li>
+</ul>
+<p><strong>TC-Z-06: 全問消化でGAME_OVER</strong></p>
+<pre><code>questionCount=3 で nextOrFinish を4回呼ぶ
+</code></pre>
+<p>期待値：<code>phase === &#39;GAME_OVER&#39;</code></p>
+<p><strong>TC-Z-07: ポーズ→再開で経過時間が正しく加算</strong></p>
+<pre><code>startPlaying → 1秒経過 → hostPause → 2秒経過 → hostResume → 1秒経過
+</code></pre>
+<p>期待値：</p>
+<ul>
+<li><code>elapsedBeforePause === 1000</code> ±50ms</li>
+<li>再開後の <code>timerStartedAt</code> が更新されている</li>
+</ul>
+<h2>4.3 collectionStore のテスト</h2>
+<p><strong>TC-CS-01: 初回捕獲</strong></p>
+<ul>
+<li><code>addCatch(25, &#39;P1&#39;)</code> 呼び出し</li>
+<li>期待値：<code>entries.length === 1</code>、<code>firstCaughtBy === &#39;P1&#39;</code></li>
+</ul>
+<p><strong>TC-CS-02: 2回目以降の捕獲で totalCatches 加算</strong></p>
+<ul>
+<li><code>addCatch(25, &#39;P1&#39;)</code> を2回</li>
+<li>期待値：<code>totalCatches === 2</code>、<code>firstCaughtBy</code> は変わらず</li>
+</ul>
+<p><strong>TC-CS-03: localStorage永続化</strong></p>
+<ul>
+<li><code>addCatch</code> 後、<code>localStorage.getItem(&#39;pokemon-quiz-collection&#39;)</code> が JSON を返す</li>
+</ul>
+<hr>
+<h1>🎮 Part 5：E2E テスト（Playwright）</h1>
+<h2>5.1 必須シナリオ（手動でも自動でも可）</h2>
+<h3>E2E-01：タイトルから設定画面まで</h3>
+<ol>
+<li><code>/</code> を開く</li>
+<li>「PRESS START」相当のボタンをクリック</li>
+<li><code>/setup</code> に遷移することを確認</li>
+</ol>
+<h3>E2E-02：1問を完走する（最重要）</h3>
+<ol>
+<li><code>/setup</code> で出題者名・P1・P2の難易度を入力</li>
+<li>ゲーム開始</li>
+<li>鳴き声が再生され、シルエットが表示されることを確認</li>
+<li><code>Q</code> キー押下 → 早押しが反応</li>
+<li>選択肢の正解をクリック</li>
+<li>出題者が <code>1</code> キーで⭕判定</li>
+<li>図鑑モーダルに説明文が表示される</li>
+<li>「次の問題」ボタンで次問へ</li>
+</ol>
+<h3>E2E-03：誤答 → 相手にチャンス</h3>
+<ol>
+<li>P1 が早押し → 出題者が <code>2</code> キーで❌判定</li>
+<li>P1がロックアウトされ、P2だけが早押しできる状態になる</li>
+<li>P2 が早押しして正解</li>
+</ol>
+<h3>E2E-04：全問完走 → 結果画面</h3>
+<ol>
+<li>3問設定で全問進行</li>
+<li><code>/result</code> に遷移</li>
+<li>勝者表示、スコア、捕獲コレクションが表示される</li>
+</ol>
+<h2>5.2 Playwright コード例（E2E-02）</h2>
+<pre><code class="language-typescript">// e2e/quiz-flow.spec.ts
+import { test, expect } from &#39;@playwright/test&#39;;
+
+test(&#39;1問を完走できる&#39;, async ({ page }) =&gt; {
+  await page.goto(&#39;http://localhost:3000&#39;);
+  await page.getByRole(&#39;button&#39;, { name: /start|スタート/i }).click();
+
+  await page.fill(&#39;[data-testid=&quot;host-name&quot;]&#39;, &#39;ママ&#39;);
+  await page.fill(&#39;[data-testid=&quot;p1-name&quot;]&#39;, &#39;ナナミ&#39;);
+  await page.fill(&#39;[data-testid=&quot;p2-name&quot;]&#39;, &#39;タロウ&#39;);
+  await page.getByRole(&#39;button&#39;, { name: /はじめる/ }).click();
+
+  // 鳴き声再生から少し待つ
+  await page.waitForTimeout(1000);
+
+  // P1 が早押し
+  await page.keyboard.press(&#39;KeyQ&#39;);
+
+  // 選択肢が出ているはず
+  const firstChoice = page.locator(&#39;[data-testid=&quot;choice-0&quot;]&#39;);
+  await expect(firstChoice).toBeVisible();
+  await firstChoice.click();
+
+  // 出題者が正解ジャッジ
+  await page.keyboard.press(&#39;Digit1&#39;);
+
+  // 図鑑モーダルが表示される
+  await expect(page.locator(&#39;[data-testid=&quot;dex-reveal&quot;]&#39;)).toBeVisible();
+});
+</code></pre>
+<hr>
+<h1>🛠 Part 6：テスト実装の順序</h1>
+<h2>6.1 初めての人はこの順番で</h2>
+<pre><code>① 環境構築（Vitestをインストール &amp; vitest.config.ts作成）
+   ↓
+② 純粋関数のテスト（scoring.ts → random-pool.ts → state-machine.ts）
+   ↓ 🎉 ここで「テストって簡単！」と感じる
+③ 画像処理のテスト（silhouette.ts）
+   ↓
+④ ストアのテスト（gameStore → collectionStore）
+   ↓
+⑤ コンポーネントのテスト（任意）
+   ↓
+⑥ E2Eテスト（Playwrightで主要動線1〜2本）
+</code></pre>
+<h2>6.2 vitest.config.ts（最小構成）</h2>
+<pre><code class="language-typescript">// vitest.config.ts
+import { defineConfig } from &#39;vitest/config&#39;;
+import path from &#39;path&#39;;
+
+export default defineConfig({
+  test: {
+    environment: &#39;jsdom&#39;,
+    globals: true,
+    setupFiles: [&#39;./vitest.setup.ts&#39;],
+  },
+  resolve: {
+    alias: {
+      &#39;@&#39;: path.resolve(__dirname, &#39;./src&#39;),
+    },
+  },
+});
+</code></pre>
+<h2>6.3 vitest.setup.ts</h2>
+<pre><code class="language-typescript">import &#39;@testing-library/jest-dom/vitest&#39;;
+</code></pre>
+<h2>6.4 ディレクトリ構造（テスト配置）</h2>
+<pre><code>src/
+├── lib/
+│   ├── scoring.ts
+│   ├── __tests__/
+│   │   ├── scoring.test.ts
+│   │   ├── state-machine.test.ts
+│   │   ├── random-pool.test.ts
+│   │   └── silhouette.test.ts
+│   └── ...
+├── stores/
+│   ├── gameStore.ts
+│   ├── __tests__/
+│   │   ├── gameStore.test.ts
+│   │   └── collectionStore.test.ts
+│   └── ...
+└── ...
+
+e2e/
+├── quiz-flow.spec.ts
+├── judge-flow.spec.ts
+└── full-session.spec.ts
+</code></pre>
+<h2>6.5 実行コマンドまとめ</h2>
+<pre><code class="language-bash"># 単体・結合テスト全実行
+npm run test
+
+# ウォッチモード（開発中）
+npm run test:watch
+
+# UI付きで見やすく
+npm run test:ui
+
+# E2Eテスト
+npm run test:e2e
+</code></pre>
+<hr>
+<h1>🎯 Part 7：手動テストチェックリスト</h1>
+<p>自動化が難しい演出系は、実機で以下を目視・体感チェック。</p>
+<h2>7.1 演出・アニメーション</h2>
+<ul>
+<li><input disabled="" type="checkbox"> ズームアウトが滑らか（カクつきなし、9秒で全身）</li>
+<li><input disabled="" type="checkbox"> 鳴き声再生中にシルエットが部分拡大で表示</li>
+<li><input disabled="" type="checkbox"> 早押し時にズームが即フリーズ</li>
+<li><input disabled="" type="checkbox"> スペースキーでズームが即フリーズ</li>
+<li><input disabled="" type="checkbox"> ポーズ中に赤いPAUSEリングがパルス</li>
+<li><input disabled="" type="checkbox"> 正解時、図鑑スロットが黒→カラーにフェード（0.4秒）</li>
+<li><input disabled="" type="checkbox"> P1正解なら青、P2正解なら赤に点灯</li>
+<li><input disabled="" type="checkbox"> 図鑑モーダルがスライドインする</li>
+<li><input disabled="" type="checkbox"> 図鑑コンプリート時に祝福演出</li>
+</ul>
+<h2>7.2 音響</h2>
+<ul>
+<li><input disabled="" type="checkbox"> 鳴き声がoggまたはmp3で再生される</li>
+<li><input disabled="" type="checkbox"> 効果音（ピロリン・カチッ）が再生される</li>
+<li><input disabled="" type="checkbox"> 音量が妥当（うるさすぎない・小さすぎない）</li>
+<li><input disabled="" type="checkbox"> 読み上げの声色が子どもモード/大人モードで変わる</li>
+<li><input disabled="" type="checkbox"> 読み上げ速度が設定通り（0.8/1.0/1.2倍）</li>
+<li><input disabled="" type="checkbox"> 日本語音声がない環境で字幕表示に切り替わる</li>
+</ul>
+<h2>7.3 入力</h2>
+<ul>
+<li><input disabled="" type="checkbox"> <code>Q</code> キーでP1早押しが反応（P2は反応しない）</li>
+<li><input disabled="" type="checkbox"> <code>P</code> キーでP2早押しが反応（P1は反応しない）</li>
+<li><input disabled="" type="checkbox"> <code>Space</code> キーで出題者ポーズ</li>
+<li><input disabled="" type="checkbox"> <code>1</code> キー：P1正解</li>
+<li><input disabled="" type="checkbox"> <code>2</code> キー：P1不正解</li>
+<li><input disabled="" type="checkbox"> <code>9</code> キー：P2正解</li>
+<li><input disabled="" type="checkbox"> <code>0</code> キー：P2不正解</li>
+<li><input disabled="" type="checkbox"> <code>R</code> キー：鳴き声再生（cryPlaysが減る）</li>
+<li><input disabled="" type="checkbox"> <code>Enter</code> キー：次の問題</li>
+</ul>
+<h2>7.4 エラー経路</h2>
+<ul>
+<li><input disabled="" type="checkbox"> Claude API キー未設定でもゲームが進行する（フォールバック動作）</li>
+<li><input disabled="" type="checkbox"> PokeAPIデータ未取得時にプレースホルダーで動作する</li>
+<li><input disabled="" type="checkbox"> 効果音ファイル不在時にWeb Audio ビープが鳴る</li>
+<li><input disabled="" type="checkbox"> ネットワーク切断時にAI機能がオフに切り替わる</li>
+</ul>
+<hr>
+<h1>📎 Part 8：自律実装プロンプトへの組み込み方</h1>
+<h2>8.1 既存の実装プロンプトに追記する文言</h2>
+<p><code>IMPLEMENTATION_KICKOFF_PROMPT.md</code> の「実装順序」に以下を追加：</p>
+<pre><code>【テスト実装（各ステップ並行）】
+- Step 6（src/lib実装）と同時に src/lib/__tests__/ 配下に各 .test.ts を作成
+  - scoring.test.ts、state-machine.test.ts、random-pool.test.ts、silhouette.test.ts は必須
+  - 本プロジェクトのテスト設計書 test_design.md Part 3 のテストケース一覧に従うこと
+- Step 7（src/stores実装）と同時に src/stores/__tests__/ 配下に gameStore.test.ts、collectionStore.test.ts を作成
+  - test_design.md Part 4 のシナリオを全て実装
+- package.json に Vitest 等のテスト関連 devDependencies を追加
+  - test_design.md Part 2.3 の一覧通り
+- vitest.config.ts および vitest.setup.ts を test_design.md Part 6.2-6.3 の通りに作成
+
+【完走判定基準に追加】
+✅ `npm run test` が全PASS（0 failures）
+✅ 単体テストのカバレッジ：
+   - src/lib/scoring.ts：90%以上
+   - src/lib/state-machine.ts：90%以上
+   - src/lib/random-pool.ts：85%以上
+   - src/stores/gameStore.ts：80%以上
+</code></pre>
+<h2>8.2 テストと実装を同時に進めるメリット</h2>
+<table>
+<thead>
+<tr>
+<th>メリット</th>
+<th>説明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>🎯 仕様の具現化</td>
+<td>テストコードが「動く仕様書」になる</td>
+</tr>
+<tr>
+<td>🔄 即時フィードバック</td>
+<td>実装直後に壊れたら即分かる</td>
+</tr>
+<tr>
+<td>🧘 安心感</td>
+<td>Claude Code が「テストGreen＝完成」と明確に判断できる</td>
+</tr>
+<tr>
+<td>📉 リファクタ安全</td>
+<td>後から改造しても回帰バグを検出できる</td>
+</tr>
+</tbody></table>
+<hr>
+<h1>🎓 Part 9：テスト設計のコツ（次回以降に活きる）</h1>
+<h2>9.1 良いテストケースの作り方</h2>
+<h3>同値クラス分割</h3>
+<p>同じ結果になる入力をグループ化し、代表だけをテストする。</p>
+<p>例：<code>zoomMultiplier</code> の場合</p>
+<ul>
+<li>[0, 1.0) → 全部 1.0 にclamp（代表：0.5）</li>
+<li>[1.0, 4.0] → 線形（代表：1.0, 2.5, 4.0）</li>
+<li>(4.0, ∞) → 全部 3.0 にclamp（代表：5.0）</li>
+</ul>
+<p>→ 無限の入力を5ケースに絞れる。</p>
+<h3>境界値分析</h3>
+<p>境目の値を必ずテストする（最も壊れやすい）。</p>
+<p>例：コンボ判定 <code>combo &gt;= 3 &amp;&amp; combo &lt; 5</code></p>
+<ul>
+<li>2（手前）</li>
+<li>3（境目）</li>
+<li>4（中）</li>
+<li>5（次の境目）</li>
+</ul>
+<h2>9.2 やってはいけないこと</h2>
+<table>
+<thead>
+<tr>
+<th>アンチパターン</th>
+<th>なぜダメか</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>❌ 実装の内部を覗くテスト（private関数テストなど）</td>
+<td>リファクタで壊れる</td>
+</tr>
+<tr>
+<td>❌ テスト内に業務ロジックを書く</td>
+<td>テスト自体にバグが入る</td>
+</tr>
+<tr>
+<td>❌ 1つのテストで多くを確認</td>
+<td>どこで壊れたか分からない</td>
+</tr>
+<tr>
+<td>❌ <code>expect(true).toBe(true)</code> のような空振りテスト</td>
+<td>意味がない</td>
+</tr>
+<tr>
+<td>❌ 実行に時間がかかるテスト多数</td>
+<td>開発サイクルが遅くなる</td>
+</tr>
+</tbody></table>
+<h2>9.3 迷ったときの指針</h2>
+<ul>
+<li><strong>どこまでテストする？</strong> → コア純粋関数は徹底、UIはスキップで良い</li>
+<li><strong>モックはどこまで？</strong> → 外部API・時刻・乱数はモック、内部関数はそのまま</li>
+<li><strong>テストが書きにくい</strong> → コードの設計が悪いサイン（リファクタで改善）</li>
+<li><strong>カバレッジは何%？</strong> → 100%を目指さず、<strong>「壊れたら困るところ」100%</strong> を目標</li>
+</ul>
+<hr>
+<h1>✅ 最初の一歩（アクションアイテム）</h1>
+<p>初めてのテスト設計、以下を順番にやってみてください：</p>
+<ol>
+<li>☐ この設計書 <code>test_design.md</code> を通しで1回読む（15分）</li>
+<li>☐ 実装プロンプト <code>IMPLEMENTATION_KICKOFF_PROMPT.md</code> にテスト指示を追記する（次の回答で対応）</li>
+<li>☐ 新セッションで実装開始（Claude Code が実装＋テストを並行実施）</li>
+<li>☐ 実装完走後に <code>npm run test</code> が全PASSしていることを確認</li>
+<li>☐ Part 7 の手動チェックリストを使って実機確認</li>
+</ol>
+<hr>
+<p><strong>📝 Document version:</strong> 1.0
+<strong>📅 作成日:</strong> 2026-04-23
+<strong>👤 担当:</strong> AIクイズ考案ディレクター</p>
+
+</body>
+</html>

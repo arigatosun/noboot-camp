@@ -1,0 +1,2974 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>🎮 AIクイズスタジオ「ポケモンクイズバトル」設計書</h1>
+<blockquote>
+<p><strong>企画担当：クイズ番組ディレクター（AIクイズ考案者）</strong>
+<strong>対象：ブートキャンプ開発プロジェクト</strong></p>
+</blockquote>
+<hr>
+<h2>1. プロジェクト概要</h2>
+<h3>1.1 コンセプト</h3>
+<p>ポケモンを題材にした <strong>3人制クイズ番組型AIクイズゲーム</strong>。
+<strong>出題者1人 + 回答者2人</strong> の3人構成で、本物のクイズ番組のように
+「司会進行する人」と「回答を競う人」を分離し、臨場感と公平性を両立する。
+AIが問題を自動生成し、視覚（シルエット）と聴覚（鳴き声）の両面から
+「子どもから大人まで」家族で楽しめる体験を提供する。</p>
+<h3>1.2 キャッチコピー案</h3>
+<blockquote>
+<p>「きみは出題者？それとも挑戦者？声と影でポケモンを当てろ！」</p>
+</blockquote>
+<h3>1.3 想定シーン</h3>
+<ul>
+<li><strong>親が出題者・子ども2人が回答者</strong> の家族団らん（本作のメイン想定）</li>
+<li>きょうだいの勝負をパパ／ママが司会進行</li>
+<li>おじいちゃんおばあちゃんが出題役、孫2人が挑戦者</li>
+<li>友人同士で出題者を持ち回りせず、1人が継続してホストを務める</li>
+</ul>
+<hr>
+<h2>2. 役割構成と登場人物</h2>
+<p>本作は <strong>1画面・3人</strong> を基本とする。</p>
+<h3>2.1 登場人物</h3>
+<table>
+<thead>
+<tr>
+<th>役割</th>
+<th>人数</th>
+<th>主な役割</th>
+<th>想定人物</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>🎙 <strong>出題者（ホスト）</strong></td>
+<td>1人</td>
+<td>司会進行／ズーム停止／口頭回答の正誤判定／次問への進行操作</td>
+<td>親・年長者</td>
+</tr>
+<tr>
+<td>🔵 <strong>回答者P1</strong></td>
+<td>1人</td>
+<td>早押しボタン／選択肢タップ／口頭回答</td>
+<td>子ども・挑戦者</td>
+</tr>
+<tr>
+<td>🔴 <strong>回答者P2</strong></td>
+<td>1人</td>
+<td>早押しボタン／選択肢タップ／口頭回答</td>
+<td>子ども・挑戦者</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>設計ポリシー：出題者は基本的に変更しない</strong>（持ち回り制ではない）。
+同じホストが続投することで、判定基準がブレず、演出の連続性が保たれる。</p>
+</blockquote>
+<h3>2.2 回答者のターゲット層</h3>
+<table>
+<thead>
+<tr>
+<th>区分</th>
+<th>年齢</th>
+<th>想定知識量</th>
+<th>楽しみ方</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>キッズ</td>
+<td>6〜10歳</td>
+<td>第1〜最新世代の人気ポケ</td>
+<td>鳴き声・シルエット中心</td>
+</tr>
+<tr>
+<td>ジュニア</td>
+<td>11〜15歳</td>
+<td>数百種類を識別可能</td>
+<td>タイプ相性・進化系統</td>
+</tr>
+<tr>
+<td>アダルト</td>
+<td>16歳以上</td>
+<td>初代世代が中心</td>
+<td>レトロ問題・トリビア</td>
+</tr>
+<tr>
+<td>ガチ勢</td>
+<td>全年齢</td>
+<td>図鑑コンプ級</td>
+<td>種族値・特性・隠れキャラ</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>設計ポリシー</strong>：2人の回答者が<strong>異なる世代・知識量</strong>でも盛り上がれるよう、
+難易度を「個別」に設定できるハンディキャップ機能を必須とする。</p>
+</blockquote>
+<h3>2.3 入力デバイスの想定（1画面構成）</h3>
+<table>
+<thead>
+<tr>
+<th>役割</th>
+<th>主な入力手段</th>
+<th>補助入力</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>出題者</td>
+<td>キーボード / マウス</td>
+<td>スペースキー（ズーム停止）、1/2キー（P1/P2正解）</td>
+</tr>
+<tr>
+<td>回答者P1</td>
+<td>キーボード「Q」（早押し）／画面左の選択肢タップ</td>
+<td>口頭回答</td>
+</tr>
+<tr>
+<td>回答者P2</td>
+<td>キーボード「P」（早押し）／画面右の選択肢タップ</td>
+<td>口頭回答</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>将来的にはスマホを早押しボタン代わりに使う構成にも拡張可能。</p>
+</blockquote>
+<hr>
+<h2>3. ゲームモード</h2>
+<h3>3.1 メインモード「3人クイズ番組モード」</h3>
+<ul>
+<li><strong>出題者1人 × 回答者2人</strong> による同時早押しバトル</li>
+<li>出題者は進行とジャッジに専念（正解/不正解をボタンで判定）</li>
+<li>先取制（X勝先取）or 全N問制 を選択可能</li>
+<li>BGM・効果音つきのクイズ番組風演出</li>
+<li>同一端末・1画面で完結</li>
+</ul>
+<h3>3.2 サブモード</h3>
+<table>
+<thead>
+<tr>
+<th>モード名</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>🏆 タイムアタック</td>
+<td>制限時間内の正解数を2人で競う</td>
+</tr>
+<tr>
+<td>🎯 ハンデ戦</td>
+<td>回答者の年齢差に応じて出題難易度を個別調整</td>
+</tr>
+<tr>
+<td>🎲 ランダム10問</td>
+<td>全カテゴリからランダムに出題</td>
+</tr>
+<tr>
+<td>📚 図鑑制覇モード</td>
+<td>世代別・タイプ別に出題</td>
+</tr>
+<tr>
+<td>👨‍👩‍👧 ファミリーモード</td>
+<td>出題者が全問を手動で判定（口頭回答を重視）</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>4. クイズ出題形式（コア仕様）</h2>
+<p>本作のメインは <strong>「部分拡大シルエット × 鳴き声」のハイブリッド出題</strong> に統一する。
+視覚と聴覚の両方のヒントを組み合わせることで、得意分野が異なる2人でも公平に競い合える。</p>
+<h3>4.1 出題ステップ（1問あたり12秒想定）</h3>
+<pre><code>┌─────────────────────────────────────────────────┐
+│ STEP 1: 鳴き声フェーズ（0〜3秒）                │
+│   🔊 鳴き声を1回再生                            │
+│   画面：体の特徴部位を 4倍ズームの黒シルエット │
+│   → ここで早押し正解 = 最高得点                 │
+├─────────────────────────────────────────────────┤
+│ STEP 2: 連続ズームアウトフェーズ（3〜12秒）     │
+│   🎨 シルエットが時間経過で滑らかに縮小         │
+│      体の一部 ────────→ 全身が見える            │
+│   → 早く答えるほど高得点                        │
+├─────────────────────────────────────────────────┤
+│ STEP 3: タイムアップ（12秒）                    │
+│   ❌ 0pt、相手にチャンスが移る                  │
+└─────────────────────────────────────────────────┘
+</code></pre>
+<h3>4.2 連続ズームアウト・アニメーション仕様 🆕</h3>
+<p>シルエットの拡大率は <strong>時間に対して連続的（滑らかなアニメーション）に変化</strong> する。
+段階的な切り替えではなく、ジワジワと全体像が見えてくる演出。</p>
+<pre><code>ズーム倍率
+  4.0x ┤●─╮
+       │   ╲___
+  3.0x ┤       ╲___
+       │           ╲___
+  2.0x ┤               ╲___
+       │                   ╲___
+  1.0x ┤                       ╲──●（全身）
+       └─┬───┬───┬───┬───┬───┬───┬→ 時間
+         0   2   4   6   8   10  12秒
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>パラメータ</th>
+<th>値</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>開始ズーム倍率</td>
+<td>4.0倍（体の一部のみ）</td>
+</tr>
+<tr>
+<td>終了ズーム倍率</td>
+<td>1.0倍（全身シルエット）</td>
+</tr>
+<tr>
+<td>補間方式</td>
+<td>ease-out（最初は速く、後半はゆっくり）</td>
+</tr>
+<tr>
+<td>アニメーション開始</td>
+<td>鳴き声再生終了直後（約3秒）</td>
+</tr>
+<tr>
+<td>アニメーション尺</td>
+<td>9秒（3〜12秒の間で滑らかに）</td>
+</tr>
+<tr>
+<td>切り出し中心</td>
+<td><strong>自動バウンディングボックス検出＋ランダム位置の矩形切り出し</strong>（§付録Aの画像処理アルゴリズム参照）</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>演出意図</strong>：「あ、見覚えある形…」と少しずつ視覚情報が増え、
+プレイヤーの「分かった！」のタイミングを <strong>連続的に作り出す</strong>。</p>
+</blockquote>
+<h3>4.3 ⏸ ズーム停止機能（出題者ポーズ） 🆕</h3>
+<p>競技者が回答を口にしている間、ズームアウトが進んでヒントが増えるのは不公平。
+そこで <strong>「拡大表示を任意のタイミングで止める」機能</strong> を提供する。</p>
+<h4>3つの停止トリガー</h4>
+<table>
+<thead>
+<tr>
+<th>トリガー</th>
+<th>発火条件</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>🔘 自動停止</strong></td>
+<td>プレイヤーが早押しボタンを押した瞬間</td>
+<td>公平性の自動担保（早押し時の難易度を固定）</td>
+</tr>
+<tr>
+<td><strong>👤 手動停止（出題者）</strong></td>
+<td>出題者画面の「⏸ ズーム停止」ボタン</td>
+<td>競技者が口頭で答え始めたとき／PCがもたついたとき</td>
+</tr>
+<tr>
+<td><strong>⌨ キーボード</strong></td>
+<td>スペースキー（ホスト操作）</td>
+<td>ボタンを押すより素早く止めたいとき</td>
+</tr>
+</tbody></table>
+<h4>停止後の動作フロー</h4>
+<pre><code>通常進行（ズーム継続中）
+  │
+  ├─ プレイヤーAが早押し or 出題者がポーズ
+  │     ↓
+  │   🛑 ズームが現在の倍率で完全フリーズ
+  │     ↓
+  │   タイマーも一時停止（残り時間を保存）
+  │     ↓
+  │   プレイヤーAが回答（口頭 or タップ）
+  │     ↓
+  │  ┌─────────────────┬─────────────────┐
+  │  ↓                 ↓                 ↓
+  │ 正解              不正解           回答せず
+  │  ↓                 ↓                 ↓
+  │ 図鑑点灯・        ペナルティ        ▶ 再開ボタン
+  │ 説明読み上げ      相手にチャンス    ズーム継続
+  │                   ▶ 再開ボタンで
+  │                   残り時間スタート
+</code></pre>
+<h4>出題者画面のコントロール（ホストパネル）</h4>
+<pre><code>┌─────────────────────────────────────┐
+│  🎙 HOST: おかあさん                 │
+├─────────────────────────────────────┤
+│  現在のズーム倍率: 2.8x  残り: 6.4s │
+│                                     │
+│   進行:                             │
+│   [SPACE: ⏸ ズーム停止] [▶ 再開]    │
+│   [⏭ 次の問題]  [⏮ 答えを見る]     │
+│                                     │
+│   ─── 🔵 P1 ジャッジ ───────────     │
+│   [1キー: ⭕正解] [2キー: ❌不正解]  │
+│                                     │
+│   ─── 🔴 P2 ジャッジ ───────────     │
+│   [9キー: ⭕正解] [0キー: ❌不正解]  │
+│                                     │
+│   [🎤 鳴き声もう一度] [💡 ヒント]    │
+└─────────────────────────────────────┘
+</code></pre>
+<h4>キーボードショートカット一覧（出題者向け）</h4>
+<table>
+<thead>
+<tr>
+<th>キー</th>
+<th>機能</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SPACE</code></td>
+<td>ズーム停止／再開トグル</td>
+</tr>
+<tr>
+<td><code>ENTER</code></td>
+<td>次の問題へ進む</td>
+</tr>
+<tr>
+<td><code>1</code> / <code>2</code></td>
+<td>P1 正解 / P1 不正解</td>
+</tr>
+<tr>
+<td><code>9</code> / <code>0</code></td>
+<td>P2 正解 / P2 不正解</td>
+</tr>
+<tr>
+<td><code>R</code></td>
+<td>鳴き声をもう一度再生</td>
+</tr>
+<tr>
+<td><code>H</code></td>
+<td>ヒントを出す</td>
+</tr>
+<tr>
+<td><code>ESC</code></td>
+<td>一時メニュー（中断・設定）</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>使い方の例</strong>：</p>
+<ul>
+<li>子どもが口頭で「ピカチュウ！」と叫んだ瞬間に出題者が <code>SPACE</code> で停止 → <code>1</code> キーでP1正解</li>
+<li>曖昧な回答（「ピッカ…なんか」）には出題者の裁量で ⭕/❌ を判定</li>
+<li>回答者の手挙げで出題者が即停止して指名、その後キーで判定</li>
+</ul>
+</blockquote>
+<h4>停止中のUI表示</h4>
+<ul>
+<li>シルエット周囲に <strong>赤いPAUSEリング</strong> がパルス表示</li>
+<li>タイマーに「⏸ PAUSED」のラベル</li>
+<li>効果音「ピッ」（停止時）／「ピロッ」（再開時）</li>
+</ul>
+<h3>4.4 早押しと得点の関係</h3>
+<p>獲得倍率は <strong>停止された瞬間のズーム倍率</strong> に応じて連続的に決まる。</p>
+<table>
+<thead>
+<tr>
+<th>停止時のズーム倍率</th>
+<th>表示状態の目安</th>
+<th>獲得倍率（目安）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>4.0x（最大ズーム）</td>
+<td>体の一部のみ</td>
+<td>×3.0</td>
+</tr>
+<tr>
+<td>3.0x</td>
+<td>部分が広く見える</td>
+<td>×2.33</td>
+</tr>
+<tr>
+<td>2.0x</td>
+<td>半身ぐらい</td>
+<td>×1.67</td>
+</tr>
+<tr>
+<td>1.5x</td>
+<td>ほぼ全身</td>
+<td>×1.33</td>
+</tr>
+<tr>
+<td>1.0x（最小）</td>
+<td>全身シルエット</td>
+<td>×1.0</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>計算式（§付録Iに実装）</strong>：<code>倍率 = 1.0 + ((zoom - 1.0) / 3.0) × 2.0</code>
+連続式なので「2.7倍で止めた」なら ×2.13 のように線形で計算。上記表はあくまで目安。</p>
+</blockquote>
+<h3>4.5 難易度調整パラメータ</h3>
+<table>
+<thead>
+<tr>
+<th>難易度</th>
+<th>鳴き声</th>
+<th>開始ズーム倍率</th>
+<th>ズーム速度</th>
+<th>選択肢</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>★ キッズ</td>
+<td>通常再生・2回まで</td>
+<td>3.0x</td>
+<td>やや速め（早く全身に）</td>
+<td>4択</td>
+</tr>
+<tr>
+<td>★★ ふつう</td>
+<td>通常再生・1回</td>
+<td>4.0x</td>
+<td>標準</td>
+<td>4択</td>
+</tr>
+<tr>
+<td>★★★ むずかしい</td>
+<td>0.5秒だけ</td>
+<td>6.0x</td>
+<td>やや遅め</td>
+<td>6択</td>
+</tr>
+<tr>
+<td>★★★★ ガチ</td>
+<td>加工音（速度変更等）</td>
+<td>8.0x</td>
+<td>遅い（最後まで小さい）</td>
+<td>フリー入力</td>
+</tr>
+</tbody></table>
+<h3>4.6 出題ポケモンの選定ロジック 🆕</h3>
+<p>本作は <strong>「難易度別プールからのランダム抽選」</strong> を基本とする。
+AIが過度に介入せず、毎回新鮮な驚きを生む。</p>
+<h4>基本ルール</h4>
+<pre><code>① 回答者の難易度を確認
+  ↓
+② その難易度に対応する「出題プール」から候補を抽出
+  ↓
+③ セッション内で既に出題済みのポケモンを除外
+  ↓
+④ 残った候補から 完全ランダムで1体 を選出
+  ↓
+⑤ そのポケモンを出題
+</code></pre>
+<h4>難易度別の出題プール</h4>
+<table>
+<thead>
+<tr>
+<th>難易度</th>
+<th>対象ポケモン</th>
+<th>母数の目安</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>★ キッズ</td>
+<td>§付録Hの「キッズ厳選リスト150体」（ハードコード）</td>
+<td>150</td>
+<td>ピカチュウ・カビゴン・イーブイ等、誰でも知っているポケモン</td>
+</tr>
+<tr>
+<td>★★ ふつう</td>
+<td>世代1〜5（<strong>図鑑番号 1〜649</strong>）全体</td>
+<td>649</td>
+<td>2010年代までの有名世代すべて</td>
+</tr>
+<tr>
+<td>★★★ むずかしい</td>
+<td>世代1〜9（<strong>図鑑番号 1〜1025</strong>）全体</td>
+<td>1025</td>
+<td>全国図鑑ほぼ全て</td>
+</tr>
+<tr>
+<td>★★★★ ガチ</td>
+<td>世代1〜9（1〜1025）＋ <strong>人気度の逆数で重み付け</strong></td>
+<td>1025</td>
+<td>マイナー枠ほど頻出</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>プールは JSON設定 <code>public/data/pools/{difficulty}.json</code> に保存し、差し替え可能な構造。
+具体的な生成ルール・キッズ150体のID列挙・ガチの重み計算は <strong>§付録H</strong> に完全掲載。</p>
+</blockquote>
+<h4>セッション内の重複制御</h4>
+<table>
+<thead>
+<tr>
+<th>状況</th>
+<th>ルール</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>通常</td>
+<td>同一セッション内で同じポケモンは2回出題しない</td>
+</tr>
+<tr>
+<td>プール枯渇時</td>
+<td>全ポケモン出題済みの場合、自動で難易度プールを広げる</td>
+</tr>
+<tr>
+<td>マイ図鑑対応</td>
+<td>設定で「既に捕獲済みのポケモンは出題頻度を下げる」も選択可</td>
+</tr>
+</tbody></table>
+<h4>2人の難易度が違う場合（ハンデ戦）</h4>
+<p>出題ごとに <strong>どちらの難易度で出すかを交互に切り替える</strong> 方式を採用。</p>
+<pre><code>Q1: P1の難易度プールから → P1得意領域
+Q2: P2の難易度プールから → P2得意領域
+Q3: P1の難易度プールから
+...
+</code></pre>
+<blockquote>
+<p>これにより、双方が <strong>「自分の得意分野で輝ける」</strong> 瞬間を均等に得られる。
+先取り制の場合は両者に同じ回数チャンスが回る。</p>
+</blockquote>
+<h4>AIの介入範囲（最小限）</h4>
+<p>ランダム抽選を基本としつつ、AIは次の <strong>補助的な役割</strong> のみ担当：</p>
+<table>
+<thead>
+<tr>
+<th>AIの役割</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>🎯 重み調整</td>
+<td>回答者の連続正解で出題プールの難度をわずかに引き上げ（DDA）</td>
+</tr>
+<tr>
+<td>🖼 拡大部位の選定</td>
+<td><strong>不要（自動アルゴリズムで処理）</strong>。透過PNGのバウンディングボックスを検出し、その内部からランダム矩形を切り出す（§付録A）</td>
+</tr>
+<tr>
+<td>📝 説明文の整形</td>
+<td>§6.4 の読み上げ用に平易な1文を選ぶ</td>
+</tr>
+<tr>
+<td>🎙 解説の生成</td>
+<td>正解後のトリビア語り</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>「どのポケモンが出るか」の選定は AI ではなくランダム抽選</strong> が原則。
+AI は「出題の演出」と「補助情報」に専念することで、
+毎回の出題に対する <strong>プレイヤーの予測不可能性（公平なサプライズ感）</strong> を担保する。</p>
+</blockquote>
+<h3>4.7 将来拡張の余地（v2以降）</h3>
+<p>進化系統・タイプ当て・トリビアなどは、コア体験が固まった後の追加モードとして温存。</p>
+<hr>
+<h2>5. ゲームフロー</h2>
+<pre><code>┌─────────────────────────────────────────┐
+│ ① タイトル画面                          │
+│   「PRESS START」                        │
+└────────────────┬────────────────────────┘
+                 ↓
+┌─────────────────────────────────────────┐
+│ ② 役割・プレイヤー設定                  │
+│   ・出題者名（ホスト）                   │
+│   ・回答者P1名 + 難易度                  │
+│   ・回答者P2名 + 難易度                  │
+│   ※出題者は以降固定                      │
+└────────────────┬────────────────────────┘
+                 ↓
+┌─────────────────────────────────────────┐
+│ ③ モード選択                            │
+│   VS / タイムアタック / ハンデ戦 など   │
+└────────────────┬────────────────────────┘
+                 ↓
+┌─────────────────────────────────────────┐
+│ ④ 出題数 / 制限時間の確認               │
+└────────────────┬────────────────────────┘
+                 ↓
+┌─────────────────────────────────────────────────┐
+│ ⑤ クイズ出題ループ（全N問）                     │
+│   ┌────────────────────────────────────────┐    │
+│   │ 🎙 出題者が「NEXT」ボタンで問題開始    │    │
+│   │ → 鳴き声再生                           │    │
+│   │ → シルエット連続ズームアウト開始       │ xN │
+│   │ → 回答者の早押し or 出題者がスペース   │    │
+│   │   でズーム停止                         │    │
+│   │ → 回答者が選択 or 口頭で回答           │    │
+│   │ → 出題者が ⭕❌ で正誤判定             │    │
+│   │ → ✨🗒 図鑑ライティング演出（正解時）  │    │
+│   │ → AI解説・読み上げ → 加点              │    │
+│   └────────────────────────────────────────┘    │
+└────────────────┬────────────────────────────────┘
+                 ↓
+┌─────────────────────────────────────────┐
+│ ⑥ 結果発表                              │
+│   勝者演出 / スコア / 今日のコレクション│
+└────────────────┬────────────────────────┘
+                 ↓
+┌─────────────────────────────────────────┐
+│ ⑦ リプレイ or ホームへ                  │
+└─────────────────────────────────────────┘
+</code></pre>
+<hr>
+<h2>6. 🌟 ポケモン図鑑ライティング演出（最重要UX）</h2>
+<blockquote>
+<p>本作の <strong>「気持ちいい瞬間」</strong> の核となる演出。
+正解した瞬間、画面の図鑑エリアにいる該当ポケモンが
+黒シルエット → 色付きカラーイラストへと <strong>「カチッと点灯」</strong> する。</p>
+</blockquote>
+<h3>6.1 演出フロー</h3>
+<pre><code>【出題前】                   【出題中】                    【正解後】
+┌─────────────┐              ┌─────────────┐              ┌─────────────┐
+│ 🟦 図鑑      │              │ 🟦 図鑑      │              │ 🟦 図鑑      │
+│ ┌───┬───┐   │              │ ┌───┬───┐   │              │ ┌───┬───┐   │
+│ │👤 │👤 │   │   出題       │ │👤 │👤 │   │   正解!     │ │⚡ │👤 │   │
+│ │👤 │👤 │   │  ───────→   │ │👤 │👤 │   │  ───────→  │ │👤 │👤 │   │
+│ │👤 │👤 │   │              │ │👤 │👤 │   │              │ │👤 │👤 │   │
+│ └───┴───┘   │              │ └───┴───┘   │              │ └───┴───┘   │
+│ 暗いシルエット│              │ 一部点滅     │              │ カラー点灯！ │
+└─────────────┘              └─────────────┘              └─────────────┘
+                                                          ✨ピカッ＋効果音
+</code></pre>
+<h3>6.2 演出の詳細パラメータ</h3>
+<table>
+<thead>
+<tr>
+<th>要素</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>ライティング速度</strong></td>
+<td>0.4秒で暗→明にフェード（速すぎず遅すぎず）</td>
+</tr>
+<tr>
+<td><strong>発光色</strong></td>
+<td>プレイヤー1=青、プレイヤー2=赤（誰が捕まえたか分かる）</td>
+</tr>
+<tr>
+<td><strong>効果音</strong></td>
+<td>「ピロリン♪」＋電子音「カチッ」</td>
+</tr>
+<tr>
+<td><strong>拡大演出</strong></td>
+<td>該当スロットが一瞬1.2倍にズーム後、定位置に戻る</td>
+</tr>
+<tr>
+<td><strong>背景演出</strong></td>
+<td>一瞬だけ画面全体に発光リング（白フラッシュ控えめ）</td>
+</tr>
+</tbody></table>
+<h3>6.3 図鑑エリアの仕様</h3>
+<pre><code>┌──────────────────────────────────────────────────┐
+│ [P1: ナナミ 1200pt]      [P2: タロウ 980pt]       │
+├────────────────────────────┬─────────────────────┤
+│                            │ 🗒 ポケモン図鑑      │
+│   🐾 部分拡大シルエット     │ ┌──┬──┬──┬──┬──┐  │
+│                            │ │⚡│👤│👤│🔵│👤│  │
+│   ⏱ のこり: 8秒            │ ├──┼──┼──┼──┼──┤  │
+│                            │ │👤│🔴│👤│👤│⚡│  │
+│ [① ピカチュウ][② ライチュウ]│ ├──┼──┼──┼──┼──┤  │
+│ [③ ピチュー  ][④ プラスル  ]│ │👤│👤│🔵│👤│👤│  │
+│                            │ └──┴──┴──┴──┴──┘  │
+│                            │ 捕獲数: 6/15        │
+└────────────────────────────┴─────────────────────┘
+</code></pre>
+<h3>6.4 🔊 図鑑説明文の読み上げ機能（音声ナレーション）</h3>
+<p>図鑑が点灯した瞬間、画面には <strong>ポケモン図鑑の説明文</strong> が表示され、
+<strong>司会者AIの声でそのまま読み上げ</strong> られる。
+これにより、本物の「ポケモン図鑑を開いた体験」を再現する。</p>
+<h4>演出シーケンス</h4>
+<pre><code>正解！
+  ↓ (0.0s)
+✨ 図鑑スロットが暗→明にフェード（0.4s）
+  ↓ (0.4s)
+🗒 説明文パネルがスライドイン
+  ┌─────────────────────────────────────────┐
+  │ No.025  ピカチュウ  でんきタイプ          │
+  │ ─────────────────────────────────────── │
+  │ ほっぺたの りょうがわに ちいさい でんき   │
+  │ ぶくろを もつ。ピンチに なると ほうでん   │
+  │ する。                                    │
+  └─────────────────────────────────────────┘
+  ↓ (0.6s)
+🎙 ナレーション読み上げ開始（TTS）
+  ↓
+出題者が「⏭ 次の問題」を押すまで説明文を維持
+（AUTO設定時は読み上げ完了後3秒で自動進行）
+</code></pre>
+<h4>表示する説明文の項目</h4>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>図鑑番号</td>
+<td>No.025</td>
+</tr>
+<tr>
+<td>名前（読み仮名つき）</td>
+<td>ピカチュウ</td>
+</tr>
+<tr>
+<td>タイプ</td>
+<td>でんき</td>
+</tr>
+<tr>
+<td>分類</td>
+<td>ねずみポケモン</td>
+</tr>
+<tr>
+<td>図鑑説明文（フレーバーテキスト）</td>
+<td>「ほっぺたの りょうがわに……」</td>
+</tr>
+<tr>
+<td>身長・体重</td>
+<td>0.4m / 6.0kg</td>
+</tr>
+</tbody></table>
+<h4>読み上げの仕様</h4>
+<table>
+<thead>
+<tr>
+<th>設定項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>読み上げ対象</strong></td>
+<td>名前 → タイプ → 図鑑説明文 の順に連続再生</td>
+</tr>
+<tr>
+<td><strong>声色（TTS声優）</strong></td>
+<td>子どもモード：明るい高めの声 / 大人モード：落ち着いた図鑑風ナレーション</td>
+</tr>
+<tr>
+<td><strong>再生速度</strong></td>
+<td>0.8倍 / 1.0倍 / 1.2倍（プレイヤー設定）</td>
+</tr>
+<tr>
+<td><strong>言語</strong></td>
+<td>日本語（フリガナをカナへ自動変換してから読み上げ）</td>
+</tr>
+<tr>
+<td><strong>コントロール</strong></td>
+<td>▶️ 再開 / ⏸ 一時停止 / ⏭ スキップ / 🔁 もう一度</td>
+</tr>
+<tr>
+<td><strong>自動次問</strong></td>
+<td>読み上げ完了後 1.5秒で次問へ（スキップ可）</td>
+</tr>
+<tr>
+<td><strong>オフ機能</strong></td>
+<td>設定で「読み上げOFF」も選択可能（うるさい時用）</td>
+</tr>
+</tbody></table>
+<h4>技術選択肢（実装の3段階）</h4>
+<table>
+<thead>
+<tr>
+<th>段階</th>
+<th>方式</th>
+<th>コスト</th>
+<th>品質</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>MVP</strong></td>
+<td>Web Speech API (<code>SpeechSynthesisUtterance</code>)</td>
+<td>無料</td>
+<td>中</td>
+<td>ブラウザ標準、即実装可</td>
+</tr>
+<tr>
+<td><strong>アップグレード</strong></td>
+<td>VOICEVOX（ずんだもん等のキャラ声）</td>
+<td>無料・要ローカルサーバ</td>
+<td>高（キャラ性○）</td>
+<td>子ども受け抜群</td>
+</tr>
+<tr>
+<td><strong>プレミアム</strong></td>
+<td>Cloud TTS（Google / Azure / OpenAI TTS / ElevenLabs）</td>
+<td>従量課金</td>
+<td>最高</td>
+<td>プロ品質ナレーション</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>推奨</strong>：まずは Web Speech API でMVP実装し、家族の反応を見て VOICEVOX 連携に進む。</p>
+</blockquote>
+<h4>説明文の取得元</h4>
+<ul>
+<li><strong>PokeAPI</strong> の <code>pokemon-species</code> エンドポイント <code>flavor_text_entries</code></li>
+<li>言語コード <code>ja-Hrkt</code>（ひらがな・カタカナ）または <code>ja</code> を優先取得</li>
+<li>複数バージョンの説明文があるため、AI（Claude）が <strong>「分かりやすく短い1文」</strong> を自動選定</li>
+</ul>
+<h4>子ども向け配慮</h4>
+<ul>
+<li>ふりがな表示 ON 時は、難しい漢字を全てひらがなで表示・読み上げ</li>
+<li>「ぶくろ」「ほうでん」など難語の上に小さくふりがな</li>
+<li>速度を 0.8倍 にすると一文字ずつ追いやすい</li>
+</ul>
+<h3>6.5 セッション終了時の演出</h3>
+<ul>
+<li>「<strong>今日のコレクション</strong>」として、明るくなったポケモンを一覧表示</li>
+<li>プレイヤー別の捕獲数バッジ（P1: 6体 / P2: 9体 など）</li>
+<li>「<strong>マイ図鑑</strong>」として累計記録を保存（次回起動時に引き継ぎ）</li>
+<li>「<strong>マイ図鑑</strong>」内のポケモンをタップすると、いつでも説明文を再読み上げ可能</li>
+<li>全ポケモン点灯で「<strong>図鑑コンプリート！</strong>」のお祝い演出</li>
+</ul>
+<h3>6.6 なぜこの演出が効くのか（ディレクター意図）</h3>
+<p>ポイントを稼ぐだけだと「数字の競争」で終わってしまう。
+図鑑が <strong>目に見えて埋まっていく</strong>＋<strong>声で読み上げられる</strong> ことで、</p>
+<ul>
+<li>子どもには「コレクションする楽しさ＋耳で覚える学び」</li>
+<li>大人には「懐かしのポケモン図鑑体験＋本物の図鑑感」
+を同時に提供できる。視覚・聴覚の両モダリティで「<strong>もう1回！</strong>」を引き出す中毒性の源泉。</li>
+</ul>
+<hr>
+<h2>7. ポイント計算ルール</h2>
+<h3>7.1 基礎ポイント（ズーム倍率と組み合わせ）</h3>
+<table>
+<thead>
+<tr>
+<th>難易度</th>
+<th>基礎配点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>★ かんたん</td>
+<td>100pt</td>
+</tr>
+<tr>
+<td>★★ ふつう</td>
+<td>200pt</td>
+</tr>
+<tr>
+<td>★★★ むずかしい</td>
+<td>300pt</td>
+</tr>
+<tr>
+<td>★★★★ ガチ</td>
+<td>500pt</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>実際の獲得 = 基礎配点 × ズーム倍率ボーナス（§4.4）
+停止時のズーム倍率が高い（=情報が少ない状態で正解した）ほど高得点。</p>
+</blockquote>
+<h3>7.2 ボーナス</h3>
+<ul>
+<li>⚡ <strong>早押しボーナス</strong>：残り秒数 × 10pt</li>
+<li>🔥 <strong>連続正解（コンボ）</strong>：3問連続目から毎問 +50pt、5問連続目から毎問 +150pt（誤答でリセット）</li>
+<li>🎯 <strong>パーフェクトクリア</strong>：全問正解で ×1.5倍</li>
+<li>📘 <strong>図鑑コンプリート</strong>：1セッション内で全ポケモン点灯時 +500pt</li>
+</ul>
+<h3>7.3 ペナルティ</h3>
+<ul>
+<li>💡 ヒント使用：獲得ポイント -30%</li>
+<li>❌ 誤答：-50pt（マイナス可）</li>
+<li>⏰ 時間切れ：0pt</li>
+</ul>
+<hr>
+<h2>8. AI活用ポイント</h2>
+<h3>8.1 問題自動生成（補助機能）</h3>
+<p>出題ポケモンそのものは <strong>難易度プールからランダム抽選</strong>（§4.6）で決定する。
+AIは以下の <strong>補助情報</strong> の生成に専念する：</p>
+<ul>
+<li><strong>入力</strong>：抽選されたポケモン、回答者の難易度、図鑑情報</li>
+<li><strong>出力</strong>：拡大部位の指定／選択肢ダミー候補／解説テキスト</li>
+<li><strong>使用API想定</strong>：Claude API（claude-sonnet-4-6 等）</li>
+</ul>
+<h3>8.2 動的難易度調整（DDA）</h3>
+<ul>
+<li>連続正解で出題プールの難度を引き上げ（マイナーポケの重みUP）</li>
+<li>連続誤答でプール難度をやや下げ、拡大部位もわかりやすい部位へ</li>
+</ul>
+<h3>8.3 解説生成</h3>
+<ul>
+<li>正解後にAIがポケモンのトリビアを語る</li>
+<li>子ども向け／大人向けで語り口を切り替え</li>
+</ul>
+<h3>8.4 ヒント生成</h3>
+<ul>
+<li>「タイプは？」「世代は？」など段階的なヒント</li>
+<li>ヒント使用ごとにポイント減算</li>
+</ul>
+<h3>8.5 図鑑説明文の整形（読み上げ前処理）</h3>
+<ul>
+<li>PokeAPI から取得した複数バージョンの説明文から <strong>読みやすい1文</strong> をAIが自動選定</li>
+<li>難読漢字をひらがなへ変換、句読点で読み上げ間を最適化</li>
+<li>子ども向けモードでは、難しい言い回しを <strong>やさしい日本語</strong> に書き換え</li>
+</ul>
+<h3>8.6 TTS（音声合成）連携</h3>
+<ul>
+<li>§6.4 の図鑑読み上げ機能のバックエンド</li>
+<li>MVPは Web Speech API、後段で VOICEVOX / Cloud TTS に切替可能なアダプタ構造で実装</li>
+</ul>
+<hr>
+<h2>9. UI/UX 設計</h2>
+<h3>9.1 画面構成（3人プレイ中）</h3>
+<p>画面は上から <strong>「回答者スコアボード」→「メイン出題エリア＋図鑑」→「出題者ホストパネル」</strong> の3層構造。</p>
+<pre><code>┌────────────────────────────────────────────────────┐
+│ 🔵 P1: ナナミ 1200pt      🔴 P2: タロウ 980pt      │
+│     難易度★★              難易度★                 │
+├────────────────────────────┬───────────────────────┤
+│                            │ 🗒 ポケモン図鑑        │
+│   🐾 シルエット            │ ┌──┬──┬──┬──┬──┐   │
+│   （ズーム 4.0x → 1.0x     │ │⚡│👤│👤│🔵│👤│   │
+│    で連続アウト）           │ ├──┼──┼──┼──┼──┤   │
+│                            │ │👤│🔴│👤│👤│⚡│   │
+│   🔊 鳴き声 ▶              │ ├──┼──┼──┼──┼──┤   │
+│   ⏱ のこり: 8秒  ⏸ PAUSE  │ │👤│👤│🔵│👤│👤│   │
+│   現在ズーム: 2.8x         │ └──┴──┴──┴──┴──┘   │
+│                            │ 捕獲数: 6/15          │
+│ 🔵 P1選択肢       🔴 P2選択肢                       │
+│ [Q: ① ピカチュウ] [P: ① ピカチュウ]                │
+│ [Q: ② ライチュウ] [P: ② ライチュウ]                │
+│ [Q: ③ ピチュー  ] [P: ③ ピチュー  ]                │
+│ [Q: ④ プラスル  ] [P: ④ プラスル  ]                │
+├────────────────────────────┴───────────────────────┤
+│ 🎙 HOST: おかあさん                                 │
+│   [SPACE: ⏸ 停止] [▶ 再開] [⏭ 次の問題]            │
+│   [1: ⭕P1正解] [2: ❌P1不正解]                     │
+│   [9: ⭕P2正解] [0: ❌P2不正解]                     │
+└────────────────────────────────────────────────────┘
+</code></pre>
+<h3>9.2 ゾーン設計の意図</h3>
+<table>
+<thead>
+<tr>
+<th>ゾーン</th>
+<th>役割</th>
+<th>配置意図</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>上段：スコアボード</td>
+<td>両回答者のステータスを常時可視化</td>
+<td>観客（出題者）からも一目で状況把握</td>
+</tr>
+<tr>
+<td>中段左：出題エリア</td>
+<td>シルエット・鳴き声・残り時間・選択肢</td>
+<td>回答者が集中できる主戦場</td>
+</tr>
+<tr>
+<td>中段右：図鑑</td>
+<td>コレクション進捗</td>
+<td>継続モチベーション</td>
+</tr>
+<tr>
+<td>下段：ホストパネル</td>
+<td>出題者専用の操作群</td>
+<td>回答者の視界を邪魔しない低めの位置</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>1画面同時表示</strong> を基本とするが、将来的には
+出題者用タブレット・回答者用テレビの <strong>セカンドスクリーン構成</strong> にも拡張可能。</p>
+</blockquote>
+<h3>9.3 デザインコンセプト</h3>
+<ul>
+<li><strong>クイズ番組風</strong>：スポットライト・ジングル・電光掲示板</li>
+<li><strong>ポケモン世界観</strong>：図鑑・モンスターボール・アイコン</li>
+<li><strong>子どもにも優しい</strong>：大きなボタン、ふりがな対応、色弱対応</li>
+<li><strong>出題者が主役感を出せる司会UI</strong>：ホストパネルは番組司会席風のデザイン</li>
+</ul>
+<h3>9.4 アクセシビリティ</h3>
+<ul>
+<li>ふりがな ON/OFF</li>
+<li>音声の字幕化（聴覚障害向け）</li>
+<li>色だけでなくアイコン・形状でも識別可能に</li>
+</ul>
+<hr>
+<h2>10. データ設計</h2>
+<h3>10.1 利用予定の外部データ</h3>
+<table>
+<thead>
+<tr>
+<th>データ</th>
+<th>出典</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ポケモン基本情報</td>
+<td>PokeAPI <code>pokemon</code></td>
+<td>名前・タイプ・図鑑番号・身長体重</td>
+</tr>
+<tr>
+<td>ポケモン画像</td>
+<td>PokeAPI Sprites</td>
+<td>シルエット・拡大用</td>
+</tr>
+<tr>
+<td>鳴き声</td>
+<td>PokeAPI Cries</td>
+<td>出題用</td>
+</tr>
+<tr>
+<td><strong>図鑑説明文</strong></td>
+<td><strong>PokeAPI <code>pokemon-species</code> の <code>flavor_text_entries</code>（言語: ja-Hrkt / ja）</strong></td>
+<td><strong>正解時の表示・読み上げ</strong></td>
+</tr>
+<tr>
+<td><strong>分類名</strong></td>
+<td><strong>PokeAPI <code>pokemon-species</code> の <code>genera</code></strong></td>
+<td><strong>「ねずみポケモン」など</strong></td>
+</tr>
+</tbody></table>
+<h3>10.2 内部データ（セッション構成）</h3>
+<pre><code class="language-json">{
+  &quot;session&quot;: {
+    &quot;host&quot;: {
+      &quot;name&quot;: &quot;おかあさん&quot;,
+      &quot;fixed&quot;: true
+    },
+    &quot;players&quot;: [
+      {
+        &quot;playerId&quot;: &quot;p1&quot;,
+        &quot;slot&quot;: &quot;P1&quot;,
+        &quot;color&quot;: &quot;blue&quot;,
+        &quot;name&quot;: &quot;ナナミ&quot;,
+        &quot;difficulty&quot;: &quot;kids&quot;,
+        &quot;buzzerKey&quot;: &quot;Q&quot;
+      },
+      {
+        &quot;playerId&quot;: &quot;p2&quot;,
+        &quot;slot&quot;: &quot;P2&quot;,
+        &quot;color&quot;: &quot;red&quot;,
+        &quot;name&quot;: &quot;タロウ&quot;,
+        &quot;difficulty&quot;: &quot;normal&quot;,
+        &quot;buzzerKey&quot;: &quot;P&quot;
+      }
+    ]
+  }
+}
+</code></pre>
+<h3>10.3 プレイヤー別の累計記録</h3>
+<pre><code class="language-json">{
+  &quot;playerId&quot;: &quot;p1&quot;,
+  &quot;name&quot;: &quot;ナナミ&quot;,
+  &quot;stats&quot;: {
+    &quot;totalGames&quot;: 12,
+    &quot;winRate&quot;: 0.58,
+    &quot;favoriteType&quot;: &quot;electric&quot;,
+    &quot;weakCategory&quot;: &quot;cry&quot;
+  },
+  &quot;dexCollection&quot;: [25, 39, 133, 143, 150, 151]
+}
+</code></pre>
+<hr>
+<h2>11. 技術スタック（提案）</h2>
+<table>
+<thead>
+<tr>
+<th>レイヤ</th>
+<th>候補</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>フロントエンド</td>
+<td>Next.js (React) + TypeScript + Tailwind CSS</td>
+</tr>
+<tr>
+<td>状態管理</td>
+<td>Zustand or Jotai</td>
+</tr>
+<tr>
+<td>音声再生（鳴き声）</td>
+<td>HTML5 Audio API</td>
+</tr>
+<tr>
+<td><strong>音声合成（読み上げ）</strong></td>
+<td><strong>Web Speech API（MVP）→ VOICEVOX / Cloud TTS（拡張）</strong></td>
+</tr>
+<tr>
+<td>バックエンド</td>
+<td>Node.js (Hono / Express)</td>
+</tr>
+<tr>
+<td>AI連携</td>
+<td>Claude API (Anthropic SDK)</td>
+</tr>
+<tr>
+<td>データソース</td>
+<td>PokeAPI（無料・登録不要）</td>
+</tr>
+<tr>
+<td>ホスティング</td>
+<td>Vercel（フロント）/ Cloudflare Workers（API）</td>
+</tr>
+</tbody></table>
+<h3>11.1 TTS アダプタ設計（実装の柔軟性確保）</h3>
+<pre><code class="language-ts">// 切り替え可能な共通インターフェース
+interface TTSAdapter {
+  speak(text: string, options: { rate: number; voice: &#39;kids&#39; | &#39;adult&#39; }): Promise&lt;void&gt;;
+  pause(): void;
+  resume(): void;
+  cancel(): void;
+}
+
+// 実装例：MVPはブラウザ標準
+class WebSpeechAdapter implements TTSAdapter { ... }
+// 拡張：VOICEVOX サーバ連携
+class VoicevoxAdapter implements TTSAdapter { ... }
+</code></pre>
+<blockquote>
+<p>アダプタ層を切り出すことで、<strong>MVPで動かしながら段階的に音質を上げる</strong> 設計に。</p>
+</blockquote>
+<hr>
+<h2>12. 開発ロードマップ（ブートキャンプ向け）</h2>
+<h3>フェーズ1：MVP（最小機能）</h3>
+<ul>
+<li><input disabled="" type="checkbox"> PokeAPI からポケモン基本情報・画像・鳴き声を取得</li>
+<li><input disabled="" type="checkbox"> <strong>🆕 難易度別ポケモンプール定義</strong>（キッズ150体／ふつう400体／…）</li>
+<li><input disabled="" type="checkbox"> <strong>🆕 ランダム抽選ロジック</strong>（重複排除つき）</li>
+<li><input disabled="" type="checkbox"> <strong>部分拡大シルエット表示</strong>（ランダム部位の切り出し）</li>
+<li><input disabled="" type="checkbox"> <strong>🆕 連続ズームアウトアニメーション</strong>（4.0x→1.0x、ease-out 9秒）</li>
+<li><input disabled="" type="checkbox"> <strong>鳴き声再生</strong>（HTML5 Audio）</li>
+<li><input disabled="" type="checkbox"> <strong>🆕 3人構成のロール分離</strong>（出題者1 + 回答者2）</li>
+<li><input disabled="" type="checkbox"> <strong>🆕 回答者の早押し入力</strong>（P1=Q / P2=P キー割当）</li>
+<li><input disabled="" type="checkbox"> スコア計算・表示</li>
+</ul>
+<h3>フェーズ2：基本体験</h3>
+<ul>
+<li><input disabled="" type="checkbox"> <strong>🆕 早押しによるズーム自動停止</strong>（押した瞬間にフリーズ）</li>
+<li><input disabled="" type="checkbox"> <strong>🆕 出題者ポーズ機能</strong>（⏸ボタン＋スペースキー）</li>
+<li><input disabled="" type="checkbox"> <strong>🆕 出題者コントロールパネル</strong>（手動正誤判定 ⭕❌）</li>
+<li><input disabled="" type="checkbox"> <strong>🆕 ホスト用キーボードショートカット全般</strong>（1/2/9/0/R/H/ESC）</li>
+<li><input disabled="" type="checkbox"> <strong>🆕 ファミリーモード</strong>（口頭回答主体・全問ホスト判定）</li>
+<li><input disabled="" type="checkbox"> ズーム倍率に応じた連続的な得点計算</li>
+<li><input disabled="" type="checkbox"> <strong>🌟 ポケモン図鑑ライティング演出</strong>（暗→明フェード＋効果音）</li>
+<li><input disabled="" type="checkbox"> <strong>🔊 図鑑説明文の表示と Web Speech API による読み上げ</strong></li>
+<li><input disabled="" type="checkbox"> 説明文取得（PokeAPI <code>pokemon-species</code> の日本語フレーバーテキスト）</li>
+<li><input disabled="" type="checkbox"> AIによる解説生成</li>
+<li><input disabled="" type="checkbox"> 難易度選択機能（回答者ごとに個別ハンデ）</li>
+</ul>
+<h3>フェーズ3：完成度UP</h3>
+<ul>
+<li><input disabled="" type="checkbox"> 図鑑エリアのカラー化（P1=青／P2=赤の捕獲色分け）</li>
+<li><input disabled="" type="checkbox"> BGM・効果音・アニメーション全般</li>
+<li><input disabled="" type="checkbox"> <strong>PAUSEリング演出</strong>（停止中の赤いパルス）</li>
+<li><input disabled="" type="checkbox"> <strong>読み上げUI</strong>（再生コントロール／速度調整／OFF切替）</li>
+<li><input disabled="" type="checkbox"> <strong>TTSアダプタ層</strong> で VOICEVOX 連携を追加（キャラ声対応）</li>
+<li><input disabled="" type="checkbox"> <strong>AIによる説明文の整形</strong>（やさしい日本語・難読漢字のひらがな化）</li>
+<li><input disabled="" type="checkbox"> マイ図鑑（累計コレクションの保存・タップ再読み上げ）</li>
+<li><input disabled="" type="checkbox"> ハンディキャップ自動調整（DDA）</li>
+</ul>
+<h3>フェーズ4：拡張</h3>
+<ul>
+<li><input disabled="" type="checkbox"> Cloud TTS（高品質ナレーション）への切替対応</li>
+<li><input disabled="" type="checkbox"> サブモード（進化系統・タイプ当て・トリビア）</li>
+<li><input disabled="" type="checkbox"> <strong>セカンドスクリーン構成</strong>（ホスト=タブレット／回答者=TV）</li>
+<li><input disabled="" type="checkbox"> <strong>スマホを物理ブザー代わりに使う構成</strong></li>
+<li><input disabled="" type="checkbox"> オンライン対戦</li>
+<li><input disabled="" type="checkbox"> 図鑑コンプリート報酬・季節イベント</li>
+</ul>
+<hr>
+<h2>13. 利用範囲の確認</h2>
+<p>✅ <strong>本プロジェクトは身内（家族・友人）の練習用に限定</strong>し、外部公開・配布・収益化は行わない。</p>
+<ul>
+<li>PokeAPI のデータと画像・鳴き声を私的利用範囲で活用</li>
+<li>GitHub に上げる際は <strong>private リポジトリ</strong> に限定推奨</li>
+<li>万一の公開機会が出た場合は、画像・名前を差し替えるか、公式ガイドラインに従う</li>
+</ul>
+<hr>
+<h2>14. 成功指標（KPI）</h2>
+<table>
+<thead>
+<tr>
+<th>指標</th>
+<th>目標</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1セッション平均プレイ時間</td>
+<td>10分以上</td>
+</tr>
+<tr>
+<td>リプレイ率</td>
+<td>70%以上</td>
+</tr>
+<tr>
+<td>「もう1回！」発生率（家族モード）</td>
+<td>80%以上</td>
+</tr>
+<tr>
+<td>子ども・大人どちらも「楽しかった」</td>
+<td>両方90%以上</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>15. ディレクター所感（クイズ考案者より）</h2>
+<blockquote>
+<p>このゲームの肝は「<strong>世代を超えて笑える瞬間</strong>」を作ること。
+子どもがガラル世代の鳴き声を即答し、
+おにいちゃんが初代の進化クイズで圧勝する──
+そんな <strong>「お互いの得意分野で輝ける」</strong> 瞬間こそが最大の演出。</p>
+<p><strong>出題者1人・回答者2人</strong> の3人構成にしたことで、
+「親が司会、子どもたちが挑戦者」という <strong>本物のクイズ番組感</strong> が生まれる。
+ジャッジが大人の裁量で入ることで、
+機械的な正誤判定では拾えない <strong>「惜しい！ OK！」</strong> の温かい空気も演出できる。</p>
+<p>AIは単なる出題器ではなく、<strong>問題生成者・解説者・ハンデ調整役</strong> として、
+人間のホストを <strong>裏方として支える存在</strong> に育てたい。
+主役はあくまで画面の前の3人の家族。</p>
+</blockquote>
+<hr>
+<hr>
+<h1>📎 技術仕様付録（自律実装用）</h1>
+<p>この付録は、<strong>Claude Code が人間の介入なしに実装を完走できる粒度</strong> まで詳細化した実装指示書。
+各付録は独立して参照可能で、実装時の「判断待ち」を排除することを目的とする。</p>
+<hr>
+<h2>付録A：プロジェクト構造・初期化</h2>
+<h3>A.1 前提環境</h3>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>値</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Node.js</strong></td>
+<td>20.11.0 以上（<code>.nvmrc</code> に指定）</td>
+</tr>
+<tr>
+<td><strong>パッケージマネージャ</strong></td>
+<td>npm（<code>package-lock.json</code> を使用）</td>
+</tr>
+<tr>
+<td><strong>OS対応</strong></td>
+<td>Windows 10+ / macOS 13+</td>
+</tr>
+<tr>
+<td><strong>ブラウザ</strong></td>
+<td>Chrome / Edge / Safari 最新版（TTSの日本語対応はChrome・Edge・Safariで確認済み、詳細は§付録G.3）</td>
+</tr>
+</tbody></table>
+<h3>A.2 ディレクトリ構造</h3>
+<pre><code>noboot-camp/
+├── .nvmrc                          # &quot;20.11.0&quot;
+├── .env.example                    # 環境変数テンプレート
+├── .env.local                      # 実際の環境変数（gitignore）
+├── .gitignore
+├── package.json
+├── package-lock.json
+├── tsconfig.json
+├── next.config.mjs
+├── tailwind.config.ts
+├── postcss.config.mjs
+├── README.md
+│
+├── public/
+│   ├── data/
+│   │   ├── pokemon-master.json    # PokeAPI から事前取得した全マスタ
+│   │   └── pools/
+│   │       ├── kids.json          # 難易度別 ID 配列
+│   │       ├── normal.json
+│   │       ├── hard.json
+│   │       └── gachi.json
+│   ├── images/
+│   │   └── pokemon/               # 事前ダウンロードしたスプライト
+│   │       ├── 1.png
+│   │       ├── 25.png
+│   │       └── ...
+│   └── sounds/
+│       ├── cries/
+│       │   ├── 1.ogg
+│       │   ├── 1.mp3              # Safari対応フォールバック
+│       │   └── ...
+│       └── sfx/                   # 効果音
+│           ├── dex_light.mp3
+│           ├── pause.mp3
+│           ├── resume.mp3
+│           ├── correct.mp3
+│           ├── wrong.mp3
+│           ├── complete.mp3
+│           ├── buzz_p1.mp3
+│           ├── buzz_p2.mp3
+│           ├── countdown.mp3
+│           └── result.mp3
+│
+├── scripts/
+│   ├── fetch-pokemon-master.mjs      # PokeAPI 一括取得（付録F）
+│   ├── generate-pools.mjs            # 難易度プールJSON生成
+│   ├── convert-cries.sh              # ogg → mp3 変換（ffmpeg）
+│   └── generate-placeholder-sounds.sh # 無音プレースホルダー生成（付録E.3）
+│
+└── src/
+    ├── app/                       # Next.js 14 App Router
+    │   ├── layout.tsx
+    │   ├── page.tsx               # タイトル
+    │   ├── setup/page.tsx
+    │   ├── game/page.tsx
+    │   ├── result/page.tsx
+    │   └── api/
+    │       ├── generate-distractors/route.ts
+    │       ├── generate-explanation/route.ts
+    │       └── soften-description/route.ts
+    ├── components/
+    │   ├── ScoreBoard.tsx
+    │   ├── SilhouetteCanvas.tsx   # 動的シルエット描画
+    │   ├── PokedexPanel.tsx       # 右側の図鑑グリッド
+    │   ├── HostControlPanel.tsx
+    │   ├── ChoiceButtons.tsx
+    │   ├── DexRevealModal.tsx     # 正解時の説明文モーダル
+    │   └── Timer.tsx
+    ├── stores/
+    │   ├── gameStore.ts           # Zustand（§B参照）
+    │   └── collectionStore.ts
+    ├── lib/
+    │   ├── pokeapi-cache.ts
+    │   ├── silhouette.ts          # 画像処理（§A.6）
+    │   ├── scoring.ts             # 得点計算（§7・付録I）
+    │   ├── state-machine.ts       # ゲーム状態機（§C）
+    │   ├── tts.ts                 # TTSアダプタ（§G）
+    │   ├── claude.ts              # Claude API クライアント
+    │   └── random-pool.ts         # ランダム抽選
+    ├── hooks/
+    │   ├── useKeyBindings.ts      # 早押し・ホスト操作のキーリスナー
+    │   └── useZoomAnimation.ts
+    └── types/
+        └── index.ts               # TypeScript 型定義（§B）
+</code></pre>
+<h3>A.3 <code>package.json</code></h3>
+<pre><code class="language-json">{
+  &quot;name&quot;: &quot;pokemon-quiz-battle&quot;,
+  &quot;version&quot;: &quot;0.1.0&quot;,
+  &quot;private&quot;: true,
+  &quot;scripts&quot;: {
+    &quot;dev&quot;: &quot;next dev -p 3000&quot;,
+    &quot;build&quot;: &quot;next build&quot;,
+    &quot;start&quot;: &quot;next start -p 3000&quot;,
+    &quot;lint&quot;: &quot;next lint&quot;,
+    &quot;typecheck&quot;: &quot;tsc --noEmit&quot;,
+    &quot;fetch:master&quot;: &quot;node scripts/fetch-pokemon-master.mjs&quot;,
+    &quot;generate:pools&quot;: &quot;node scripts/generate-pools.mjs&quot;,
+    &quot;build:data&quot;: &quot;npm run fetch:master &amp;&amp; npm run generate:pools&quot;
+  },
+  &quot;dependencies&quot;: {
+    &quot;next&quot;: &quot;14.2.5&quot;,
+    &quot;react&quot;: &quot;18.3.1&quot;,
+    &quot;react-dom&quot;: &quot;18.3.1&quot;,
+    &quot;zustand&quot;: &quot;4.5.4&quot;,
+    &quot;@anthropic-ai/sdk&quot;: &quot;0.27.0&quot;,
+    &quot;clsx&quot;: &quot;2.1.1&quot;
+  },
+  &quot;devDependencies&quot;: {
+    &quot;@types/node&quot;: &quot;20.14.10&quot;,
+    &quot;@types/react&quot;: &quot;18.3.3&quot;,
+    &quot;@types/react-dom&quot;: &quot;18.3.0&quot;,
+    &quot;autoprefixer&quot;: &quot;10.4.19&quot;,
+    &quot;postcss&quot;: &quot;8.4.39&quot;,
+    &quot;tailwindcss&quot;: &quot;3.4.4&quot;,
+    &quot;typescript&quot;: &quot;5.5.3&quot;,
+    &quot;eslint&quot;: &quot;8.57.0&quot;,
+    &quot;eslint-config-next&quot;: &quot;14.2.5&quot;
+  },
+  &quot;engines&quot;: {
+    &quot;node&quot;: &quot;&gt;=20.11.0&quot;
+  }
+}
+</code></pre>
+<h3>A.4 設定ファイル内容</h3>
+<p><strong><code>tsconfig.json</code></strong>：</p>
+<pre><code class="language-json">{
+  &quot;compilerOptions&quot;: {
+    &quot;target&quot;: &quot;ES2022&quot;,
+    &quot;lib&quot;: [&quot;dom&quot;, &quot;dom.iterable&quot;, &quot;esnext&quot;],
+    &quot;allowJs&quot;: false,
+    &quot;skipLibCheck&quot;: true,
+    &quot;strict&quot;: true,
+    &quot;noEmit&quot;: true,
+    &quot;esModuleInterop&quot;: true,
+    &quot;module&quot;: &quot;esnext&quot;,
+    &quot;moduleResolution&quot;: &quot;bundler&quot;,
+    &quot;resolveJsonModule&quot;: true,
+    &quot;isolatedModules&quot;: true,
+    &quot;jsx&quot;: &quot;preserve&quot;,
+    &quot;incremental&quot;: true,
+    &quot;plugins&quot;: [{ &quot;name&quot;: &quot;next&quot; }],
+    &quot;paths&quot;: { &quot;@/*&quot;: [&quot;./src/*&quot;] }
+  },
+  &quot;include&quot;: [&quot;next-env.d.ts&quot;, &quot;**/*.ts&quot;, &quot;**/*.tsx&quot;, &quot;.next/types/**/*.ts&quot;],
+  &quot;exclude&quot;: [&quot;node_modules&quot;]
+}
+</code></pre>
+<p><strong><code>next.config.mjs</code></strong>：</p>
+<pre><code class="language-javascript">/** @type {import(&#39;next&#39;).NextConfig} */
+const nextConfig = {
+  reactStrictMode: true,
+  experimental: { serverActions: { allowedOrigins: [&#39;localhost:3000&#39;] } },
+};
+export default nextConfig;
+</code></pre>
+<p><strong><code>tailwind.config.ts</code></strong>：</p>
+<pre><code class="language-typescript">import type { Config } from &#39;tailwindcss&#39;;
+const config: Config = {
+  content: [&#39;./src/**/*.{js,ts,jsx,tsx,mdx}&#39;],
+  theme: {
+    extend: {
+      colors: {
+        p1: &#39;#3b82f6&#39;,   // 青
+        p2: &#39;#ef4444&#39;,   // 赤
+        host: &#39;#f59e0b&#39;, // 橙
+      },
+    },
+  },
+  plugins: [],
+};
+export default config;
+</code></pre>
+<p><strong><code>postcss.config.mjs</code></strong>：</p>
+<pre><code class="language-javascript">export default {
+  plugins: { tailwindcss: {}, autoprefixer: {} },
+};
+</code></pre>
+<p><strong><code>.nvmrc</code></strong>：</p>
+<pre><code>20.11.0
+</code></pre>
+<p><strong><code>.gitignore</code></strong>：</p>
+<pre><code>node_modules
+.next
+.env.local
+public/data/pokemon-master.json
+public/data/pools
+public/images/pokemon
+public/sounds/cries
+</code></pre>
+<h3>A.5 <code>.env.example</code></h3>
+<pre><code class="language-bash"># Anthropic Claude API
+ANTHROPIC_API_KEY=sk-ant-XXXXXXXXXXXXXXXXXXXXXXXXXXXX
+ANTHROPIC_MODEL=claude-sonnet-4-6
+
+# 機能フラグ（true/false）
+ENABLE_AI_EXPLANATION=true
+ENABLE_AI_DISTRACTORS=true
+ENABLE_TTS=true
+
+# 開発設定
+NODE_ENV=development
+</code></pre>
+<h3>A.6 画像処理アルゴリズム（シルエット＋部分拡大）</h3>
+<p>以下の擬似コード通りに <code>src/lib/silhouette.ts</code> に実装する。AI不要・自動処理。</p>
+<pre><code class="language-typescript">/**
+ * 透過PNGから不透明ピクセルのバウンディングボックスを計算
+ */
+function computeBoundingBox(img: HTMLImageElement): BBox {
+  const canvas = document.createElement(&#39;canvas&#39;);
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext(&#39;2d&#39;)!;
+  ctx.drawImage(img, 0, 0);
+  const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+
+  let minX = img.width, minY = img.height, maxX = 0, maxY = 0;
+  for (let y = 0; y &lt; img.height; y++) {
+    for (let x = 0; x &lt; img.width; x++) {
+      const alpha = pixels[(y * img.width + x) * 4 + 3];
+      if (alpha &gt; 10) {
+        if (x &lt; minX) minX = x;
+        if (x &gt; maxX) maxX = x;
+        if (y &lt; minY) minY = y;
+        if (y &gt; maxY) maxY = y;
+      }
+    }
+  }
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+/**
+ * シルエット（黒塗り）に変換
+ * alpha &gt; threshold のピクセルを黒、それ以外は透過のまま
+ */
+function toSilhouette(img: HTMLImageElement): HTMLCanvasElement {
+  const canvas = document.createElement(&#39;canvas&#39;);
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext(&#39;2d&#39;)!;
+  ctx.drawImage(img, 0, 0);
+  const imgData = ctx.getImageData(0, 0, img.width, img.height);
+  const pixels = imgData.data;
+  for (let i = 0; i &lt; pixels.length; i += 4) {
+    if (pixels[i + 3] &gt; 10) {
+      pixels[i] = 0;     // R
+      pixels[i + 1] = 0; // G
+      pixels[i + 2] = 0; // B
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return canvas;
+}
+
+/**
+ * 出題用の切り出し矩形を決定
+ * bbox 内でランダム位置に、zoomLevel に応じたサイズの矩形を選ぶ
+ */
+function pickCropRect(bbox: BBox, zoomLevel: number): Rect {
+  const cropW = bbox.w / zoomLevel;
+  const cropH = bbox.h / zoomLevel;
+  const x = bbox.x + Math.random() * (bbox.w - cropW);
+  const y = bbox.y + Math.random() * (bbox.h - cropH);
+  return { x, y, w: cropW, h: cropH };
+}
+</code></pre>
+<p><strong>運用方針：</strong></p>
+<ul>
+<li>問題生成時にシルエット画像＋初期クロップ矩形を一度計算し、<strong>アニメーションは CSS transform で実行</strong>（再描画不要）</li>
+<li>ズームアウトは <code>transform: scale()</code> と <code>transform-origin</code> の補間で表現</li>
+<li>連続アニメーションは <code>requestAnimationFrame</code> で進捗管理（<code>performance.now()</code> ベース）</li>
+</ul>
+<hr>
+<h2>付録B：TypeScript 型定義</h2>
+<p><code>src/types/index.ts</code> に以下を記述する。これが実装全体の型の真実源。</p>
+<pre><code class="language-typescript">// ========== ポケモンマスタ ==========
+export type PokemonId = number; // 1..1025
+
+export interface PokemonMaster {
+  id: PokemonId;
+  nameJa: string;           // カタカナ名（例: &quot;ピカチュウ&quot;）
+  nameEn: string;           // 英語名（例: &quot;pikachu&quot;）
+  types: PokemonType[];     // 例: [&quot;electric&quot;]
+  height: number;           // デシメートル
+  weight: number;           // ヘクトグラム
+  spriteUrl: string;        // ローカル化した /images/pokemon/{id}.png
+  cryUrlOgg: string;        // /sounds/cries/{id}.ogg
+  cryUrlMp3: string;        // /sounds/cries/{id}.mp3
+  generation: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  genus: string;            // 分類（例: &quot;ねずみポケモン&quot;）
+  flavorText: string;       // 図鑑説明文（ja-Hrkt優先、なければjaにフォールバック）
+}
+
+export type PokemonType =
+  | &#39;normal&#39; | &#39;fire&#39; | &#39;water&#39; | &#39;electric&#39; | &#39;grass&#39; | &#39;ice&#39;
+  | &#39;fighting&#39; | &#39;poison&#39; | &#39;ground&#39; | &#39;flying&#39; | &#39;psychic&#39; | &#39;bug&#39;
+  | &#39;rock&#39; | &#39;ghost&#39; | &#39;dragon&#39; | &#39;dark&#39; | &#39;steel&#39; | &#39;fairy&#39;;
+
+// ========== プレイヤー・セッション ==========
+export type DifficultyLevel = &#39;kids&#39; | &#39;normal&#39; | &#39;hard&#39; | &#39;gachi&#39;;
+export type PlayerSlot = &#39;P1&#39; | &#39;P2&#39;;
+
+export interface Player {
+  slot: PlayerSlot;
+  name: string;
+  color: &#39;blue&#39; | &#39;red&#39;;
+  difficulty: DifficultyLevel;
+  buzzerKey: &#39;Q&#39; | &#39;P&#39;;
+  score: number;
+  combo: number;
+  caughtIds: PokemonId[];     // 今セッションで捕獲したID
+}
+
+export interface HostProfile {
+  name: string;
+}
+
+export interface SessionConfig {
+  host: HostProfile;
+  players: [Player, Player];
+  questionCount: number;       // 例: 10
+  timeLimitPerQuestion: number; // 秒、デフォルト 12
+  mode: &#39;vs&#39; | &#39;timeattack&#39; | &#39;family&#39; | &#39;handicap&#39; | &#39;random10&#39; | &#39;pokedex&#39;;
+  enableTts: boolean;
+  ttsRate: 0.8 | 1.0 | 1.2;
+  showFurigana: boolean;
+}
+
+// ========== ゲーム進行 ==========
+export type GamePhase =
+  | &#39;IDLE&#39;              // 待機（出題者が NEXT を押すまで）
+  | &#39;QUESTION_LOADING&#39;  // 問題データ準備中
+  | &#39;PLAYING&#39;           // 鳴き声＋ズーム中（早押し受付中）
+  | &#39;PAUSED&#39;            // 一時停止中
+  | &#39;JUDGING&#39;           // 早押し後、出題者のジャッジ待ち
+  | &#39;REVEAL&#39;            // 正解演出＋説明文読み上げ中
+  | &#39;NEXT_PROMPT&#39;       // 次問へ移るか確認中
+  | &#39;GAME_OVER&#39;;
+
+export interface Question {
+  index: number;                 // 0-based
+  pokemonId: PokemonId;
+  targetPlayer: PlayerSlot;      // ハンデ戦用：この問題はどちらの難易度プールから抽出したか
+  difficulty: DifficultyLevel;
+  choices: string[];             // 選択肢（正解含む、最大6）
+  correctIndex: number;
+  spriteBBox: BBox;
+  initialCropRect: Rect;
+  initialZoom: number;           // 3.0〜8.0
+  cryPlays: number;              // 鳴き声の再生回数制限
+}
+
+export interface BuzzEvent {
+  slot: PlayerSlot;
+  timestamp: number;             // performance.now()
+  zoomAtBuzz: number;            // 停止瞬間のズーム倍率
+  remainingSec: number;          // 停止瞬間の残り秒数
+}
+
+export interface ScoreEvent {
+  slot: PlayerSlot;
+  pokemonId: PokemonId;
+  correct: boolean;
+  basePoints: number;
+  zoomMultiplier: number;
+  comboBonus: number;
+  totalDelta: number;            // 符号付き
+}
+
+export interface BBox { x: number; y: number; w: number; h: number; }
+export interface Rect { x: number; y: number; w: number; h: number; }
+
+// ========== TTS ==========
+export interface SpeakOptions {
+  rate: 0.8 | 1.0 | 1.2;
+  voice: &#39;kids&#39; | &#39;adult&#39;;
+}
+
+export interface TTSAdapter {
+  speak(text: string, options: SpeakOptions): Promise&lt;void&gt;;
+  pause(): void;
+  resume(): void;
+  cancel(): void;
+}
+
+// ========== ランタイム状態（Zustand用） ==========
+export interface GameRuntimeState {
+  phase: GamePhase;
+  config: SessionConfig | null;
+  currentQuestion: Question | null;
+  questionIndex: number;
+  timerStartedAt: number | null;
+  pausedAt: number | null;
+  elapsedBeforePause: number;
+  buzzEvents: BuzzEvent[];
+  currentBuzzer: PlayerSlot | null;
+  usedPokemonIds: Set&lt;PokemonId&gt;;
+  lockedOutSlot: PlayerSlot | null; // 誤答で相手のみ早押し可の状態を保持
+}
+
+// ========== 永続化 ==========
+export interface DexEntry {
+  pokemonId: PokemonId;
+  firstCaughtBy: PlayerSlot | null;  // null = 未捕獲
+  firstCaughtAt: string | null;      // ISO8601
+  totalCatches: number;
+}
+
+export interface PersistedProfile {
+  playerName: string;
+  totalGames: number;
+  winCount: number;
+  dexCollection: DexEntry[];     // 累計
+}
+</code></pre>
+<hr>
+<h2>付録C：ゲーム状態機（State Machine）</h2>
+<p><code>src/lib/state-machine.ts</code> に以下のロジックを実装。
+Zustand ストアから呼び出される純粋関数として設計。</p>
+<h3>C.1 状態遷移表</h3>
+<table>
+<thead>
+<tr>
+<th>現在状態</th>
+<th>イベント</th>
+<th>次状態</th>
+<th>副作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>IDLE</code></td>
+<td><code>NEXT_QUESTION</code></td>
+<td><code>QUESTION_LOADING</code></td>
+<td>次問データをロード</td>
+</tr>
+<tr>
+<td><code>QUESTION_LOADING</code></td>
+<td><code>READY</code></td>
+<td><code>PLAYING</code></td>
+<td>鳴き声再生開始、ズームタイマー開始</td>
+</tr>
+<tr>
+<td><code>PLAYING</code></td>
+<td><code>BUZZ_P1</code> / <code>BUZZ_P2</code></td>
+<td><code>JUDGING</code></td>
+<td>ズーム・タイマー停止、buzz事件記録</td>
+</tr>
+<tr>
+<td><code>PLAYING</code></td>
+<td><code>HOST_PAUSE</code></td>
+<td><code>PAUSED</code></td>
+<td>ズーム・タイマー停止</td>
+</tr>
+<tr>
+<td><code>PLAYING</code></td>
+<td><code>TIMEOUT</code></td>
+<td><code>REVEAL</code></td>
+<td>両者0pt、正解表示</td>
+</tr>
+<tr>
+<td><code>PAUSED</code></td>
+<td><code>HOST_RESUME</code></td>
+<td><code>PLAYING</code></td>
+<td>ズーム・タイマー再開</td>
+</tr>
+<tr>
+<td><code>PAUSED</code></td>
+<td><code>BUZZ_P1</code> / <code>BUZZ_P2</code></td>
+<td><code>PAUSED</code>（変化なし）</td>
+<td><strong>無視</strong>（早押しは PLAYING 中のみ受付）</td>
+</tr>
+<tr>
+<td><code>JUDGING</code></td>
+<td><code>JUDGE_CORRECT</code></td>
+<td><code>REVEAL</code></td>
+<td>スコア加算＋図鑑点灯</td>
+</tr>
+<tr>
+<td><code>JUDGING</code></td>
+<td><code>JUDGE_WRONG</code></td>
+<td><code>PLAYING</code></td>
+<td>ペナルティ、相手のみ早押し可へ</td>
+</tr>
+<tr>
+<td><code>REVEAL</code></td>
+<td><code>HOST_NEXT</code></td>
+<td><code>NEXT_PROMPT</code></td>
+<td>モーダルをスライドアウト、図鑑エリアの点灯は維持</td>
+</tr>
+<tr>
+<td><code>NEXT_PROMPT</code></td>
+<td><code>HOST_NEXT</code> or auto 3s</td>
+<td><code>IDLE</code> or <code>GAME_OVER</code></td>
+<td>残問数チェック、自動遷移は <code>setTimeout(3000)</code> で実装</td>
+</tr>
+</tbody></table>
+<h3>C.2 同時早押しの勝敗判定</h3>
+<pre><code class="language-typescript">// 10ms以内の早押しは「同着」として扱う
+const SIMULTANEOUS_WINDOW_MS = 10;
+
+function resolveBuzz(events: BuzzEvent[]): PlayerSlot {
+  events.sort((a, b) =&gt; a.timestamp - b.timestamp);
+  const earliest = events[0];
+  const contenders = events.filter(
+    (e) =&gt; e.timestamp - earliest.timestamp &lt;= SIMULTANEOUS_WINDOW_MS
+  );
+  if (contenders.length === 1) return earliest.slot;
+  // 同着ならランダムで指名
+  return contenders[Math.floor(Math.random() * contenders.length)].slot;
+}
+</code></pre>
+<h3>C.3 状態衝突ルール</h3>
+<table>
+<thead>
+<tr>
+<th>状況</th>
+<th>ルール</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>PLAYING</code> 中に P1/P2 同時押し</td>
+<td>§C.2 のアルゴリズム（10ms以内は同着扱いでランダム指名）</td>
+</tr>
+<tr>
+<td><code>JUDGING</code> 中に 他プレイヤーが押下</td>
+<td><strong>無視</strong>（<code>e.repeat</code> もチェック）</td>
+</tr>
+<tr>
+<td><code>JUDGING</code> 中にポーズキー</td>
+<td><strong>無視</strong>（既に停止済みのため）</td>
+</tr>
+<tr>
+<td><code>PAUSED</code> 中に選択肢タップ</td>
+<td><strong>無視</strong>（回答受付は <code>JUDGING</code> のみ）</td>
+</tr>
+<tr>
+<td><code>PLAYING</code> 中にプレイヤーが自分以外の選択肢タップ</td>
+<td>誤操作として<strong>無視</strong></td>
+</tr>
+<tr>
+<td><code>REVEAL</code> 中に NEXT 押下</td>
+<td>即 <code>NEXT_PROMPT</code> へ（読み上げ途中でもOK）</td>
+</tr>
+</tbody></table>
+<h3>C.4 キーイベント処理の決定事項</h3>
+<ul>
+<li><code>keydown</code> のみ使用、<code>keyup</code> は使わない</li>
+<li><code>e.repeat === true</code> は無視（長押し誤爆防止）</li>
+<li>入力フィールド（難易度入力等）フォーカス中はゲームキー無効化</li>
+<li><code>preventDefault()</code> をスペースキー・数字キーで実施（画面スクロール防止）</li>
+</ul>
+<h3>C.5 鳴き声再生回数の管理</h3>
+<p>難易度別に <code>Question.cryPlays</code> に初期値を格納し、<code>R</code> キー（もう一度再生）で減算する。</p>
+<table>
+<thead>
+<tr>
+<th>難易度</th>
+<th><code>cryPlays</code> 初期値</th>
+<th>備考</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>★ キッズ</td>
+<td>2</td>
+<td>最大2回再生可能</td>
+</tr>
+<tr>
+<td>★★ ふつう</td>
+<td>1</td>
+<td>1回のみ</td>
+</tr>
+<tr>
+<td>★★★ むずかしい</td>
+<td>1</td>
+<td>ただし0.5秒に短縮（<code>duration</code> プロパティで制御）</td>
+</tr>
+<tr>
+<td>★★★★ ガチ</td>
+<td>1</td>
+<td>加工音（pitch/rate変更）</td>
+</tr>
+</tbody></table>
+<ul>
+<li><code>R</code> キー押下時に <code>cryPlays &gt; 0</code> なら再生して <code>cryPlays--</code></li>
+<li><code>cryPlays === 0</code> では <code>R</code> キー無効（UIではグレーアウト表示）</li>
+<li>初回自動再生は <code>cryPlays</code> を消費しない（初回再生は無料）</li>
+</ul>
+<hr>
+<h2>付録D：Claude API プロンプト集</h2>
+<p><code>src/lib/claude.ts</code> で以下の関数を実装。<strong>モデルIDは <code>claude-sonnet-4-6</code> を使用</strong>。
+各APIはサーバサイド（<code>src/app/api/**/route.ts</code>）経由で呼び、<strong>APIキーをクライアントに露出させない</strong>。</p>
+<h3>D.1 モデル呼び出し共通コード</h3>
+<pre><code class="language-typescript">import Anthropic from &#39;@anthropic-ai/sdk&#39;;
+
+const client = new Anthropic({
+  apiKey: process.env.ANTHROPIC_API_KEY!,
+});
+
+const MODEL = process.env.ANTHROPIC_MODEL || &#39;claude-sonnet-4-6&#39;;
+
+async function callClaude(systemPrompt: string, userPrompt: string, maxTokens = 512): Promise&lt;string&gt; {
+  const res = await client.messages.create({
+    model: MODEL,
+    max_tokens: maxTokens,
+    system: systemPrompt,
+    messages: [{ role: &#39;user&#39;, content: userPrompt }],
+  });
+  const block = res.content[0];
+  return block.type === &#39;text&#39; ? block.text : &#39;&#39;;
+}
+</code></pre>
+<h3>D.2 プロンプト1：ダミー選択肢生成</h3>
+<p><strong>目的</strong>：正解ポケモン1体を渡し、4〜6択のダミー候補を生成させる。</p>
+<pre><code class="language-typescript">const DISTRACTOR_SYSTEM = `あなたはポケモンクイズの選択肢生成AIです。
+指定されたポケモンと「見た目や鳴き声が似ていて間違えやすい」ポケモンを N-1 体、カタカナ名のみで挙げてください。
+出力はJSON配列のみ。説明や前置きは不要。`;
+
+const DISTRACTOR_USER = (nameJa: string, count: number) =&gt; `
+正解ポケモン: ${nameJa}
+欲しいダミーの数: ${count - 1}
+同じタイプや同系統・似たシルエットのポケモンを優先してください。
+出力例: [&quot;ライチュウ&quot;,&quot;ピチュー&quot;,&quot;プラスル&quot;]
+`;
+</code></pre>
+<h3>D.3 プロンプト2：解説（トリビア）生成</h3>
+<pre><code class="language-typescript">const EXPLANATION_SYSTEM = `あなたはポケモン博士のナレーターです。
+指定されたポケモンについて、60文字以内の親しみやすいトリビアを1つだけ話してください。
+子ども向けモードではひらがな多めに、大人向けモードでは落ち着いた語り口で。
+敬体（です・ます）で統一。絵文字不要。`;
+
+const EXPLANATION_USER = (nameJa: string, audience: &#39;kids&#39; | &#39;adult&#39;) =&gt; `
+ポケモン名: ${nameJa}
+対象: ${audience === &#39;kids&#39; ? &#39;子ども向け（やさしい言葉で）&#39; : &#39;大人向け&#39;}
+トリビアを60文字以内で1つだけ出力。前置きや引用符は不要。
+`;
+</code></pre>
+<h3>D.4 プロンプト3：図鑑説明文の整形</h3>
+<pre><code class="language-typescript">const SOFTEN_SYSTEM = `あなたは絵本の編集者です。
+ポケモン図鑑の古い表現や難読漢字を、小学校低学年でも読める表現に言い換えてください。
+原文の情報量は保ち、長さも原文に近づけてください。出力は言い換え後のテキストのみ。`;
+
+const SOFTEN_USER = (flavorText: string) =&gt; `
+原文: ${flavorText}
+言い換え後のテキストのみ出力してください。
+`;
+</code></pre>
+<h3>D.5 プロンプト4：ヒント段階生成</h3>
+<pre><code class="language-typescript">const HINT_SYSTEM = `あなたはクイズの司会者です。
+指定ポケモンについて、ネタバレしないヒントを「弱→強」で3段階用意してください。
+JSON配列で3つ、各要素は20文字以内。例: [&quot;でんきタイプだよ&quot;,&quot;しっぽがギザギザ&quot;,&quot;ほっぺに袋がある&quot;]`;
+
+const HINT_USER = (nameJa: string, type: string) =&gt; `
+ポケモン名: ${nameJa}
+タイプ: ${type}
+`;
+</code></pre>
+<h3>D.6 エラーハンドリング</h3>
+<ul>
+<li>Claude API 失敗時は <strong>ローカルフォールバック</strong> に切り替え：<ul>
+<li>ダミー選択肢 → 同じタイプのランダムポケモン</li>
+<li>解説文 → 図鑑説明文そのまま</li>
+<li>整形 → 原文のまま</li>
+</ul>
+</li>
+<li>リトライ：1回まで、指数バックオフ（1秒）</li>
+<li>タイムアウト：5秒</li>
+<li>ネットワーク断時は AI機能全体をオフに切替（ゲーム進行は継続）</li>
+</ul>
+<hr>
+<h2>付録E：効果音・BGM アセット</h2>
+<h3>E.1 調達先（優先順）</h3>
+<table>
+<thead>
+<tr>
+<th>サイト</th>
+<th>URL</th>
+<th>ライセンス</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>効果音ラボ</strong></td>
+<td><code>https://soundeffect-lab.info/</code></td>
+<td>商用利用可・クレジット任意</td>
+<td>効果音全般</td>
+</tr>
+<tr>
+<td><strong>DOVA-SYNDROME</strong></td>
+<td><code>https://dova-s.jp/</code></td>
+<td>商用利用可・クレジット任意</td>
+<td>BGM</td>
+</tr>
+<tr>
+<td><strong>Free BGM DOVA</strong></td>
+<td>上記内</td>
+<td>同上</td>
+<td>ゲームBGM</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>本プロジェクトは身内利用のみのため、著作権表記は不要（§13）。
+将来公開する場合のみ各サイトの最新利用規約に従う。</p>
+</blockquote>
+<h3>E.2 必要な音源ファイル</h3>
+<p><code>public/sounds/sfx/</code> 配下に以下を配置。ファイル名は固定で実装側から参照する。</p>
+<table>
+<thead>
+<tr>
+<th>ファイル名</th>
+<th>用途</th>
+<th>代替音</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>dex_light.mp3</code></td>
+<td>図鑑点灯（§6.2 「ピロリン♪」）</td>
+<td>効果音ラボ「決定ボタンを押す28」</td>
+</tr>
+<tr>
+<td><code>pause.mp3</code></td>
+<td>ズーム停止（§6.3 「ピッ」）</td>
+<td>効果音ラボ「ボタン02」</td>
+</tr>
+<tr>
+<td><code>resume.mp3</code></td>
+<td>ズーム再開（「ピロッ」）</td>
+<td>効果音ラボ「ボタン08」</td>
+</tr>
+<tr>
+<td><code>correct.mp3</code></td>
+<td>⭕判定</td>
+<td>効果音ラボ「クイズ正解1」</td>
+</tr>
+<tr>
+<td><code>wrong.mp3</code></td>
+<td>❌判定</td>
+<td>効果音ラボ「クイズ不正解1」</td>
+</tr>
+<tr>
+<td><code>complete.mp3</code></td>
+<td>図鑑コンプリート</td>
+<td>効果音ラボ「レベルアップ」</td>
+</tr>
+<tr>
+<td><code>buzz_p1.mp3</code></td>
+<td>P1早押し</td>
+<td>効果音ラボ「ブザー」低音</td>
+</tr>
+<tr>
+<td><code>buzz_p2.mp3</code></td>
+<td>P2早押し</td>
+<td>効果音ラボ「ブザー」高音</td>
+</tr>
+<tr>
+<td><code>countdown.mp3</code></td>
+<td>残り3秒カウントダウン（任意）</td>
+<td>効果音ラボ「タイマー」</td>
+</tr>
+<tr>
+<td><code>result.mp3</code></td>
+<td>結果発表BGM</td>
+<td>DOVA-SYNDROME 短尺ジングル</td>
+</tr>
+</tbody></table>
+<h3>E.3 MVP段階でのフォールバック（素材取得前）</h3>
+<p>素材がまだ揃っていない段階でも実装を進められるよう、<strong>無音の空MP3ファイル</strong> を自動生成しておく。</p>
+<pre><code class="language-bash"># scripts/generate-placeholder-sounds.sh
+for name in dex_light pause resume correct wrong complete buzz_p1 buzz_p2 countdown result; do
+  # 1秒の無音MP3を生成（ffmpegがなければスキップ）
+  ffmpeg -f lavfi -i anullsrc=r=44100:cl=mono -t 1 -q:a 9 -acodec libmp3lame &quot;public/sounds/sfx/${name}.mp3&quot; -y 2&gt;/dev/null || true
+done
+</code></pre>
+<p>ffmpeg がない環境では、<strong>Web Audio API で合成音を再生するフォールバック</strong> を <code>src/lib/sfx.ts</code> に用意：</p>
+<pre><code class="language-typescript">export function playBeep(freq = 880, duration = 150) {
+  try {
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = freq;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    gain.gain.setValueAtTime(0.2, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration / 1000);
+    osc.start();
+    osc.stop(ctx.currentTime + duration / 1000);
+  } catch { /* no-op */ }
+}
+
+// 効果音ファイルが未配置ならビープ音で代替
+export async function playSfx(name: string, fallbackFreq: number) {
+  const audio = new Audio(`/sounds/sfx/${name}.mp3`);
+  try {
+    await audio.play();
+  } catch {
+    playBeep(fallbackFreq);
+  }
+}
+</code></pre>
+<p>これにより、<strong>効果音素材がなくてもゲームは最後まで遊べる</strong> 状態を維持する。</p>
+<hr>
+<h2>付録F：PokeAPI キャッシュ戦略</h2>
+<h3>F.1 初回一括取得スクリプト</h3>
+<p><code>scripts/fetch-pokemon-master.mjs</code> に以下を実装。
+<strong>ビルド時に一度だけ実行</strong> し、ランタイムは完全オフライン動作を目指す。</p>
+<pre><code class="language-javascript">// scripts/fetch-pokemon-master.mjs
+import fs from &#39;fs&#39;;
+import path from &#39;path&#39;;
+import { pipeline } from &#39;stream/promises&#39;;
+
+const POKEMON_MAX = 1025;
+const CONCURRENCY = 5;      // 同時リクエスト数（礼儀的に控えめ）
+const DELAY_MS = 200;       // リクエスト間隔
+const OUT_JSON = &#39;public/data/pokemon-master.json&#39;;
+const IMG_DIR = &#39;public/images/pokemon&#39;;
+const OGG_DIR = &#39;public/sounds/cries&#39;;
+
+fs.mkdirSync(IMG_DIR, { recursive: true });
+fs.mkdirSync(OGG_DIR, { recursive: true });
+
+async function fetchJson(url) {
+  for (let i = 0; i &lt; 3; i++) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return r.json();
+    } catch {}
+    await new Promise((r) =&gt; setTimeout(r, 1000 * (i + 1)));
+  }
+  throw new Error(`Failed: ${url}`);
+}
+
+async function downloadFile(url, out) {
+  const r = await fetch(url);
+  if (!r.ok) return false;
+  await pipeline(r.body, fs.createWriteStream(out));
+  return true;
+}
+
+async function fetchOne(id) {
+  const p = await fetchJson(`https://pokeapi.co/api/v2/pokemon/${id}`);
+  const s = await fetchJson(`https://pokeapi.co/api/v2/pokemon-species/${id}`);
+
+  const nameJa = s.names.find((n) =&gt; n.language.name === &#39;ja-Hrkt&#39;)?.name
+               ?? s.names.find((n) =&gt; n.language.name === &#39;ja&#39;)?.name
+               ?? p.name;
+  const genus  = s.genera.find((g) =&gt; g.language.name === &#39;ja&#39;)?.genus ?? &#39;&#39;;
+  const flavor = s.flavor_text_entries
+                  .find((e) =&gt; e.language.name === &#39;ja-Hrkt&#39;)?.flavor_text
+              ?? s.flavor_text_entries.find((e) =&gt; e.language.name === &#39;ja&#39;)?.flavor_text
+              ?? &#39;&#39;;
+  const genNum = parseInt(s.generation.url.match(/\/(\d+)\/$/)[1]);
+
+  const spriteSrc = p.sprites.other?.[&#39;official-artwork&#39;]?.front_default || p.sprites.front_default;
+  if (spriteSrc) await downloadFile(spriteSrc, path.join(IMG_DIR, `${id}.png`));
+
+  const cryOgg = p.cries?.latest;
+  if (cryOgg) await downloadFile(cryOgg, path.join(OGG_DIR, `${id}.ogg`));
+
+  return {
+    id,
+    nameJa,
+    nameEn: p.name,
+    types: p.types.map((t) =&gt; t.type.name),
+    height: p.height,
+    weight: p.weight,
+    spriteUrl: `/images/pokemon/${id}.png`,
+    cryUrlOgg: `/sounds/cries/${id}.ogg`,
+    cryUrlMp3: `/sounds/cries/${id}.mp3`,
+    generation: genNum,
+    genus,
+    flavorText: flavor.replace(/\n|\f/g, &#39; &#39;),
+  };
+}
+
+async function main() {
+  const all = [];
+  for (let i = 1; i &lt;= POKEMON_MAX; i += CONCURRENCY) {
+    const batch = [];
+    for (let j = 0; j &lt; CONCURRENCY &amp;&amp; i + j &lt;= POKEMON_MAX; j++) {
+      batch.push(fetchOne(i + j).catch((e) =&gt; { console.warn(e.message); return null; }));
+    }
+    const results = await Promise.all(batch);
+    all.push(...results.filter(Boolean));
+    console.log(`Fetched ${all.length}/${POKEMON_MAX}`);
+    await new Promise((r) =&gt; setTimeout(r, DELAY_MS));
+  }
+  fs.writeFileSync(OUT_JSON, JSON.stringify(all, null, 2), &#39;utf-8&#39;);
+  console.log(&#39;✅ Done&#39;);
+}
+
+main();
+</code></pre>
+<h3>F.2 鳴き声の MP3 変換（Safari対応）</h3>
+<p><code>scripts/convert-cries.sh</code>：</p>
+<pre><code class="language-bash">#!/usr/bin/env bash
+set -e
+cd public/sounds/cries
+for f in *.ogg; do
+  name=&quot;${f%.ogg}&quot;
+  if [ ! -f &quot;${name}.mp3&quot; ]; then
+    ffmpeg -i &quot;$f&quot; -codec:a libmp3lame -qscale:a 5 &quot;${name}.mp3&quot; -y -loglevel error
+  fi
+done
+echo &quot;✅ All cries converted to mp3&quot;
+</code></pre>
+<p><strong>ffmpeg不在時のフォールバック</strong>：</p>
+<ul>
+<li>mp3 変換ができない環境では、再生側で HTML5 <code>&lt;audio&gt;</code> の複数 <code>&lt;source&gt;</code> で ogg 優先とし、Chrome/Edge/Firefox で動作させる</li>
+<li>Safari対応は「将来拡張」として扱い、MVP では<strong>Chromium系のみサポートと明示</strong></li>
+</ul>
+<pre><code class="language-html">&lt;audio controls&gt;
+  &lt;source src=&quot;/sounds/cries/25.mp3&quot; type=&quot;audio/mpeg&quot; /&gt;
+  &lt;source src=&quot;/sounds/cries/25.ogg&quot; type=&quot;audio/ogg&quot; /&gt;
+&lt;/audio&gt;
+</code></pre>
+<h3>F.3 キャッシュ戦略まとめ</h3>
+<table>
+<thead>
+<tr>
+<th>フェーズ</th>
+<th>処理</th>
+<th>保存先</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ビルド時</td>
+<td>PokeAPI 全件取得 → JSON化</td>
+<td><code>public/data/pokemon-master.json</code></td>
+</tr>
+<tr>
+<td>ビルド時</td>
+<td>画像・鳴き声を一括ダウンロード</td>
+<td><code>public/images/</code> <code>public/sounds/cries/</code></td>
+</tr>
+<tr>
+<td>初回起動時</td>
+<td><code>pokemon-master.json</code> をメモリロード</td>
+<td>Zustand ストア内</td>
+</tr>
+<tr>
+<td>プレイ中</td>
+<td>全てローカル参照、PokeAPI は叩かない</td>
+<td>-</td>
+</tr>
+<tr>
+<td>Claude API</td>
+<td>AI補助のみサーバ経由で呼び出し</td>
+<td>-</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>付録G：TTS フォールバック戦略</h2>
+<h3>G.1 Web Speech API の日本語音声検出</h3>
+<pre><code class="language-typescript">// src/lib/tts.ts
+export class WebSpeechAdapter implements TTSAdapter {
+  private voice: SpeechSynthesisVoice | null = null;
+  private ready: Promise&lt;boolean&gt;;
+
+  constructor() {
+    this.ready = this.detectJapaneseVoice();
+  }
+
+  private detectJapaneseVoice(): Promise&lt;boolean&gt; {
+    return new Promise((resolve) =&gt; {
+      const pick = () =&gt; {
+        const voices = speechSynthesis.getVoices();
+        this.voice =
+          voices.find((v) =&gt; v.lang === &#39;ja-JP&#39;) ||
+          voices.find((v) =&gt; v.lang.startsWith(&#39;ja&#39;)) ||
+          null;
+        return this.voice !== null;
+      };
+      if (pick()) return resolve(true);
+      speechSynthesis.onvoiceschanged = () =&gt; resolve(pick());
+      // 最大2秒待機してタイムアウト
+      setTimeout(() =&gt; resolve(pick()), 2000);
+    });
+  }
+
+  async speak(text: string, options: SpeakOptions): Promise&lt;void&gt; {
+    const hasVoice = await this.ready;
+    if (!hasVoice) {
+      console.warn(&#39;[TTS] No Japanese voice available, skipping speech&#39;);
+      return; // UI 側は字幕表示で情報を補完
+    }
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = this.voice!;
+    u.lang = &#39;ja-JP&#39;;
+    u.rate = options.rate ?? 1.0;
+    u.pitch = options.voice === &#39;kids&#39; ? 1.2 : 0.95;
+    return new Promise((resolve) =&gt; {
+      u.onend = () =&gt; resolve();
+      u.onerror = () =&gt; resolve();
+      speechSynthesis.speak(u);
+    });
+  }
+
+  pause() { speechSynthesis.pause(); }
+  resume() { speechSynthesis.resume(); }
+  cancel() { speechSynthesis.cancel(); }
+}
+</code></pre>
+<h3>G.2 音声がない環境での UI 表示</h3>
+<ul>
+<li>説明文パネルは <strong>常に画面表示</strong> する（音声の有無に関係なく）</li>
+<li>設定画面で「この環境では音声読み上げに対応していないためテキスト表示のみとなります」を表示</li>
+<li>TTS利用不可時も ゲーム進行はフル機能のまま続行</li>
+</ul>
+<h3>G.3 ブラウザ別の想定挙動（ベストエフォート）</h3>
+<table>
+<thead>
+<tr>
+<th>環境</th>
+<th>日本語TTS</th>
+<th>挙動</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Windows 10+ Edge</td>
+<td>✅ 標準搭載</td>
+<td>フル対応</td>
+</tr>
+<tr>
+<td>Windows 10+ Chrome</td>
+<td>✅ 搭載</td>
+<td>フル対応</td>
+</tr>
+<tr>
+<td>macOS Safari</td>
+<td>✅ Kyoko等</td>
+<td>フル対応</td>
+</tr>
+<tr>
+<td>Linux Chrome</td>
+<td>⚠️ 要インストール</td>
+<td>字幕表示のみ（ゲーム進行OK）</td>
+</tr>
+<tr>
+<td>Chromium系以外</td>
+<td>未サポート</td>
+<td>MVP対象外</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>付録H：難易度プール生成仕様</h2>
+<h3>H.1 キッズ厳選リスト（150体・完全列挙）</h3>
+<p>以下の図鑑番号を <code>public/data/pools/kids.json</code> に配列として保存する。
+スクリプトで自動生成するため、<strong>手動編集不要</strong>。</p>
+<pre><code class="language-javascript">// scripts/generate-pools.mjs より抜粋
+const KIDS_POOL = [
+  // --- 世代1の超メジャー (30体) ---
+  1, 4, 7, 25, 26, 39, 52, 54, 58, 63,
+  65, 74, 77, 81, 95, 104, 113, 122, 129, 131,
+  132, 133, 143, 144, 145, 146, 147, 149, 150, 151,
+  // --- 世代2の超メジャー (15体) ---
+  152, 155, 158, 172, 173, 175, 181, 196, 197, 202,
+  243, 244, 245, 249, 251,
+  // --- 世代3の超メジャー (15体) ---
+  252, 255, 258, 280, 302, 327, 359, 380, 382, 383,
+  384, 385, 386, 374, 349,
+  // --- 世代4の超メジャー (15体) ---
+  387, 390, 393, 399, 417, 427, 448, 470, 471, 475,
+  478, 483, 484, 487, 493,
+  // --- 世代5の超メジャー (15体) ---
+  495, 498, 501, 519, 531, 570, 572, 585, 587, 595,
+  641, 643, 644, 646, 647,
+  // --- 世代6の超メジャー (15体) ---
+  650, 653, 656, 659, 669, 676, 700, 701, 702, 703,
+  716, 717, 718, 719, 722,
+  // --- 世代7の超メジャー (15体) ---
+  725, 728, 731, 742, 745, 764, 765, 778, 785, 786,
+  791, 792, 800, 802, 807,
+  // --- 世代8の超メジャー (15体) ---
+  810, 813, 816, 819, 831, 845, 854, 869, 870, 884,
+  887, 888, 889, 890, 898,
+  // --- 世代9の超メジャー (15体) ---
+  906, 909, 912, 919, 921, 924, 926, 929, 935, 938,
+  978, 998, 1000, 1007, 1008,
+];
+// 計 150
+</code></pre>
+<h3>H.2 各プールの生成ルール</h3>
+<pre><code class="language-javascript">// scripts/generate-pools.mjs（全体）
+import fs from &#39;fs&#39;;
+
+const KIDS_POOL = [/* ↑上記リスト */];
+
+// ガチ用の重み：キッズリストに含まれるIDは重み0.1、それ以外は1.0
+const kidsSet = new Set(KIDS_POOL);
+const POKEMON_MAX = 1025;
+
+const pools = {
+  kids: KIDS_POOL,
+  normal: Array.from({ length: 649 }, (_, i) =&gt; i + 1),
+  hard: Array.from({ length: POKEMON_MAX }, (_, i) =&gt; i + 1),
+  gachi: Array.from({ length: POKEMON_MAX }, (_, i) =&gt; ({
+    id: i + 1,
+    weight: kidsSet.has(i + 1) ? 0.1 : 1.0,
+  })),
+};
+
+fs.mkdirSync(&#39;public/data/pools&#39;, { recursive: true });
+for (const [name, data] of Object.entries(pools)) {
+  fs.writeFileSync(
+    `public/data/pools/${name}.json`,
+    JSON.stringify(data, null, 2),
+    &#39;utf-8&#39;
+  );
+}
+console.log(&#39;✅ Pools generated&#39;);
+</code></pre>
+<h3>H.3 ランダム抽選アルゴリズム</h3>
+<pre><code class="language-typescript">// src/lib/random-pool.ts
+export function pickRandomId(
+  pool: number[] | { id: number; weight: number }[],
+  excluded: Set&lt;number&gt;
+): number | null {
+  if (typeof pool[0] === &#39;number&#39;) {
+    const candidates = (pool as number[]).filter((id) =&gt; !excluded.has(id));
+    if (candidates.length === 0) return null;
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  }
+  // 重み付き抽選
+  const weighted = (pool as { id: number; weight: number }[])
+    .filter((e) =&gt; !excluded.has(e.id));
+  const total = weighted.reduce((s, e) =&gt; s + e.weight, 0);
+  let r = Math.random() * total;
+  for (const e of weighted) {
+    r -= e.weight;
+    if (r &lt;= 0) return e.id;
+  }
+  return weighted[weighted.length - 1]?.id ?? null;
+}
+</code></pre>
+<h3>H.4 プール枯渇時の挙動</h3>
+<ul>
+<li><code>pickRandomId</code> が <code>null</code> を返したら、より広いプールに自動昇格<ul>
+<li>kids → normal → hard</li>
+</ul>
+</li>
+<li>全プールで枯渇した場合はゲーム終了（実質 1025問以上プレイ時）</li>
+</ul>
+<hr>
+<h2>付録I：スコア計算関数仕様</h2>
+<p><code>src/lib/scoring.ts</code> に実装。</p>
+<pre><code class="language-typescript">import type { DifficultyLevel, Player } from &#39;@/types&#39;;
+
+const BASE_POINTS: Record&lt;DifficultyLevel, number&gt; = {
+  kids: 100, normal: 200, hard: 300, gachi: 500,
+};
+
+/**
+ * ズーム倍率から線形補間で獲得倍率を決定
+ * zoom=4.0 → 3.0倍 / zoom=1.0 → 1.0倍
+ */
+export function zoomMultiplier(zoom: number): number {
+  const clamped = Math.max(1.0, Math.min(4.0, zoom));
+  return 1.0 + ((clamped - 1.0) / 3.0) * 2.0; // 1.0→1.0, 4.0→3.0
+}
+
+export function comboBonus(combo: number): number {
+  if (combo &gt;= 5) return 150;
+  if (combo &gt;= 3) return 50;
+  return 0;
+}
+
+export function calcCorrectDelta(
+  difficulty: DifficultyLevel,
+  zoomAtBuzz: number,
+  remainingSec: number,
+  combo: number,
+  hintUsed: boolean
+): number {
+  const base = BASE_POINTS[difficulty];
+  const zMult = zoomMultiplier(zoomAtBuzz);
+  const buzzBonus = Math.floor(remainingSec * 10);
+  const cb = comboBonus(combo);
+  let total = base * zMult + buzzBonus + cb;
+  if (hintUsed) total = Math.floor(total * 0.7);
+  return Math.floor(total);
+}
+
+export function calcWrongDelta(): number {
+  return -50;
+}
+
+export function calcTimeoutDelta(): number {
+  return 0;
+}
+
+/**
+ * 誤答後は combo リセット
+ */
+export function nextCombo(prev: number, correct: boolean): number {
+  return correct ? prev + 1 : 0;
+}
+
+/**
+ * パーフェクトボーナス（全問正解時）
+ * 結果画面（/result）で `GAME_OVER` 遷移後に1回だけ呼び出す。
+ * プレイヤー本体の score に加算する。
+ */
+export function perfectBonus(player: Player, totalQuestions: number): number {
+  const correctCount = player.caughtIds.length;
+  return correctCount === totalQuestions ? Math.floor(player.score * 0.5) : 0;
+}
+</code></pre>
+<hr>
+<h2>付録J：フェーズ再整理（MVP必須 / ストレッチ / 将来）</h2>
+<p>レビューで指摘された「フェーズ混在」を解消する。§12 の内容をこの基準で再解釈。</p>
+<h3>J.1 MVP必須（これが揃わないとゲームが成立しない）</h3>
+<ol>
+<li>Node.js / Next.js プロジェクト初期化（付録A）</li>
+<li>PokeAPIマスタJSON生成（付録F）</li>
+<li>難易度プールJSON生成（付録H）</li>
+<li>TypeScript型定義（付録B）</li>
+<li>Zustandストア構築</li>
+<li>シルエット＋ランダム切り出し画像処理（付録A.6）</li>
+<li>鳴き声再生（mp3優先、oggフォールバック）</li>
+<li>連続ズームアウトアニメーション</li>
+<li>3人ロール分離・Q/Pキー早押し</li>
+<li>状態マシン（付録C）</li>
+<li>ホストポーズ機能（SPACE）</li>
+<li>ホストジャッジ機能（1/2/9/0）</li>
+<li>スコア計算（付録I）</li>
+<li>図鑑ライティング演出（簡易版：CSS transitionのみ）</li>
+<li>図鑑説明文表示</li>
+<li>Web Speech API 読み上げ＋日本語フォールバック（付録G）</li>
+<li>基本画面（タイトル / 設定 / ゲーム / 結果）</li>
+<li>効果音（placeholder mp3 or Web Audio API合成音）</li>
+</ol>
+<h3>J.2 ストレッチ（あると体験が上がる）</h3>
+<ul>
+<li>Claude APIによる解説生成・ダミー選択肢生成</li>
+<li>AIによる説明文やさしい日本語化</li>
+<li>コンボボーナス・パーフェクトクリア</li>
+<li>BGM追加</li>
+<li>PAUSE時の赤パルスリング演出</li>
+<li>マイ図鑑の永続化（localStorage）</li>
+</ul>
+<h3>J.3 将来拡張</h3>
+<ul>
+<li>VOICEVOX連携</li>
+<li>Cloud TTS連携</li>
+<li>サブモード（進化系統・タイプ当て）</li>
+<li>セカンドスクリーン構成</li>
+<li>スマホブザー</li>
+<li>オンライン対戦</li>
+</ul>
+<hr>
+<h2>付録K：Zustand ストア設計</h2>
+<pre><code class="language-typescript">// src/stores/gameStore.ts
+import { create } from &#39;zustand&#39;;
+import type {
+  GamePhase, SessionConfig, Question, Player, BuzzEvent, PokemonMaster,
+} from &#39;@/types&#39;;
+
+interface GameState {
+  phase: GamePhase;
+  config: SessionConfig | null;
+  master: PokemonMaster[];
+  currentQuestion: Question | null;
+  questionIndex: number;
+  timerStartedAt: number | null;
+  pausedAt: number | null;
+  elapsedBeforePause: number;
+  buzzEvents: BuzzEvent[];
+  currentBuzzer: &#39;P1&#39; | &#39;P2&#39; | null;
+  usedPokemonIds: Set&lt;number&gt;;
+  lockedOutSlot: &#39;P1&#39; | &#39;P2&#39; | null;
+
+  // actions
+  startSession: (config: SessionConfig, master: PokemonMaster[]) =&gt; void;
+  loadNextQuestion: () =&gt; void;
+  startPlaying: () =&gt; void;
+  buzz: (slot: &#39;P1&#39; | &#39;P2&#39;) =&gt; void;
+  hostPause: () =&gt; void;
+  hostResume: () =&gt; void;
+  judge: (slot: &#39;P1&#39; | &#39;P2&#39;, correct: boolean) =&gt; void;
+  timeout: () =&gt; void;
+  nextOrFinish: () =&gt; void;
+}
+
+export const useGameStore = create&lt;GameState&gt;((set, get) =&gt; ({
+  phase: &#39;IDLE&#39;,
+  config: null,
+  master: [],
+  currentQuestion: null,
+  questionIndex: 0,
+  timerStartedAt: null,
+  pausedAt: null,
+  elapsedBeforePause: 0,
+  buzzEvents: [],
+  currentBuzzer: null,
+  usedPokemonIds: new Set(),
+
+  lockedOutSlot: null,
+
+  startSession: (config, master) =&gt; set({
+    config, master, phase: &#39;IDLE&#39;, questionIndex: 0, usedPokemonIds: new Set(),
+    buzzEvents: [], lockedOutSlot: null, currentBuzzer: null,
+  }),
+
+  loadNextQuestion: () =&gt; {
+    const { config, master, usedPokemonIds, questionIndex } = get();
+    if (!config) return;
+    set({ phase: &#39;QUESTION_LOADING&#39; });
+    // ハンデ戦：交互にプレイヤーの難易度プールから抽出
+    const targetSlot: PlayerSlot = questionIndex % 2 === 0 ? &#39;P1&#39; : &#39;P2&#39;;
+    const player = config.players.find((p) =&gt; p.slot === targetSlot)!;
+    const pool = loadPool(player.difficulty); // 付録H
+    const id = pickRandomId(pool, usedPokemonIds);
+    if (id === null) { set({ phase: &#39;GAME_OVER&#39; }); return; }
+    const pm = master.find((m) =&gt; m.id === id)!;
+    const question = buildQuestion(pm, player.difficulty, targetSlot);
+    set({
+      currentQuestion: question,
+      phase: &#39;PLAYING&#39;,
+      timerStartedAt: performance.now(),
+      pausedAt: null,
+      elapsedBeforePause: 0,
+      buzzEvents: [],
+      currentBuzzer: null,
+      lockedOutSlot: null,
+    });
+  },
+
+  startPlaying: () =&gt; set({
+    phase: &#39;PLAYING&#39;,
+    timerStartedAt: performance.now(),
+    elapsedBeforePause: 0,
+  }),
+
+  buzz: (slot) =&gt; {
+    const s = get();
+    if (s.phase !== &#39;PLAYING&#39;) return;
+    if (s.lockedOutSlot === slot) return;
+    const elapsed = s.elapsedBeforePause + (performance.now() - (s.timerStartedAt ?? 0));
+    const remainingSec = Math.max(0, (s.config?.timeLimitPerQuestion ?? 12) - elapsed / 1000);
+    const zoomAtBuzz = computeCurrentZoom(elapsed, s.currentQuestion!);
+    const ev: BuzzEvent = { slot, timestamp: performance.now(), zoomAtBuzz, remainingSec };
+    const events = [...s.buzzEvents, ev];
+    const winner = resolveBuzz(events); // 付録C.2
+    set({
+      buzzEvents: events,
+      currentBuzzer: winner,
+      phase: &#39;JUDGING&#39;,
+      pausedAt: performance.now(),
+    });
+  },
+
+  hostPause: () =&gt; {
+    const s = get();
+    if (s.phase !== &#39;PLAYING&#39;) return;
+    const elapsed = performance.now() - (s.timerStartedAt ?? 0);
+    set({
+      phase: &#39;PAUSED&#39;,
+      pausedAt: performance.now(),
+      elapsedBeforePause: s.elapsedBeforePause + elapsed,
+    });
+  },
+
+  hostResume: () =&gt; {
+    const s = get();
+    if (s.phase !== &#39;PAUSED&#39;) return;
+    set({
+      phase: &#39;PLAYING&#39;,
+      timerStartedAt: performance.now(),
+      pausedAt: null,
+    });
+  },
+
+  judge: (slot, correct) =&gt; {
+    const s = get();
+    if (s.phase !== &#39;JUDGING&#39;) return;
+    if (s.currentBuzzer !== slot) return;
+    const q = s.currentQuestion!;
+    const ev = s.buzzEvents[s.buzzEvents.length - 1];
+    const player = s.config!.players.find((p) =&gt; p.slot === slot)!;
+    if (correct) {
+      const delta = calcCorrectDelta(
+        player.difficulty, ev.zoomAtBuzz, ev.remainingSec,
+        player.combo + 1, /* hintUsed */ false
+      );
+      updatePlayer(slot, {
+        score: player.score + delta,
+        combo: player.combo + 1,
+        caughtIds: [...player.caughtIds, q.pokemonId],
+      });
+      // 永続ストアへ追記（マイ図鑑）
+      useCollectionStore.getState().addCatch(q.pokemonId, slot);
+      set({
+        phase: &#39;REVEAL&#39;,
+        usedPokemonIds: new Set([...s.usedPokemonIds, q.pokemonId]),
+      });
+    } else {
+      updatePlayer(slot, {
+        score: player.score + calcWrongDelta(),
+        combo: 0,
+      });
+      // 誤答したプレイヤーをロックアウトし、相手にチャンスを残す
+      set({
+        phase: &#39;PLAYING&#39;,
+        lockedOutSlot: slot,
+        currentBuzzer: null,
+        timerStartedAt: performance.now(),
+      });
+    }
+  },
+
+  timeout: () =&gt; {
+    const s = get();
+    if (s.phase !== &#39;PLAYING&#39;) return;
+    set({
+      phase: &#39;REVEAL&#39;,
+      usedPokemonIds: new Set([...s.usedPokemonIds, s.currentQuestion!.pokemonId]),
+    });
+  },
+
+  nextOrFinish: () =&gt; {
+    const s = get();
+    const nextIdx = s.questionIndex + 1;
+    if (nextIdx &gt;= (s.config?.questionCount ?? 10)) {
+      set({ phase: &#39;GAME_OVER&#39; });
+    } else {
+      set({ questionIndex: nextIdx, phase: &#39;IDLE&#39; });
+    }
+  },
+}));
+
+/**
+ * ズームアニメーションの進捗から現在のズーム倍率を計算
+ * - 鳴き声フェーズ（0〜3秒）は開始ズーム倍率を維持
+ * - 3〜12秒で ease-out で 1.0 まで補間
+ */
+function computeCurrentZoom(elapsedMs: number, q: Question): number {
+  const t = elapsedMs / 1000;
+  if (t &lt; 3) return q.initialZoom;
+  if (t &gt;= 12) return 1.0;
+  const p = (t - 3) / 9; // 0〜1
+  const easeOut = 1 - Math.pow(1 - p, 2);
+  return q.initialZoom - (q.initialZoom - 1.0) * easeOut;
+}
+
+/**
+ * 難易度別プールJSONをfetchする
+ * public/data/pools/{difficulty}.json は付録Hで生成済み
+ */
+async function loadPool(
+  difficulty: DifficultyLevel
+): Promise&lt;number[] | { id: number; weight: number }[]&gt; {
+  const res = await fetch(`/data/pools/${difficulty}.json`);
+  return res.json();
+}
+
+/**
+ * ポケモンマスタから Question を構築する
+ * - 付録A.6 の computeBoundingBox → pickCropRect で切り出し領域を計算
+ * - 付録D.2 の Claude API で N-1 個のダミー選択肢を取得（失敗時は同タイプからランダム）
+ */
+async function buildQuestion(
+  pm: PokemonMaster,
+  difficulty: DifficultyLevel,
+  targetSlot: PlayerSlot
+): Promise&lt;Question&gt; {
+  const { initialZoom, choiceCount, cryPlays } = {
+    kids:   { initialZoom: 3.0, choiceCount: 4, cryPlays: 2 },
+    normal: { initialZoom: 4.0, choiceCount: 4, cryPlays: 1 },
+    hard:   { initialZoom: 6.0, choiceCount: 6, cryPlays: 1 },
+    gachi:  { initialZoom: 8.0, choiceCount: 6, cryPlays: 1 },
+  }[difficulty];
+
+  // 画像読み込み → BBox計算 → 初期クロップ矩形決定
+  const img = await loadImage(pm.spriteUrl);
+  const spriteBBox = computeBoundingBox(img); // 付録A.6
+  const initialCropRect = pickCropRect(spriteBBox, initialZoom); // 付録A.6
+
+  // 選択肢生成（Claude API失敗時は同タイプのランダム選出）
+  const distractors = await fetchDistractors(pm, choiceCount)
+    .catch(() =&gt; fallbackDistractors(pm, choiceCount));
+  const choices = shuffle([pm.nameJa, ...distractors]);
+  const correctIndex = choices.indexOf(pm.nameJa);
+
+  return {
+    index: useGameStore.getState().questionIndex,
+    pokemonId: pm.id,
+    targetPlayer: targetSlot,
+    difficulty,
+    choices,
+    correctIndex,
+    spriteBBox,
+    initialCropRect,
+    initialZoom,
+    cryPlays,
+  };
+}
+
+async function loadImage(url: string): Promise&lt;HTMLImageElement&gt; {
+  return new Promise((resolve, reject) =&gt; {
+    const img = new Image();
+    img.crossOrigin = &#39;anonymous&#39;;
+    img.onload = () =&gt; resolve(img);
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
+function shuffle&lt;T&gt;(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i &gt; 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/**
+ * config.players をイミュータブルに更新する
+ */
+function updatePlayer(slot: PlayerSlot, patch: Partial&lt;Player&gt;) {
+  useGameStore.setState((s) =&gt; {
+    if (!s.config) return s;
+    const players = s.config.players.map((p) =&gt;
+      p.slot === slot ? { ...p, ...patch } : p
+    ) as [Player, Player];
+    return { config: { ...s.config, players } };
+  });
+}
+</code></pre>
+<h3>永続化ストア（マイ図鑑）</h3>
+<pre><code class="language-typescript">// src/stores/collectionStore.ts
+import { create } from &#39;zustand&#39;;
+import { persist } from &#39;zustand/middleware&#39;;
+import type { DexEntry } from &#39;@/types&#39;;
+
+interface CollectionState {
+  entries: DexEntry[];
+  addCatch: (pokemonId: number, by: &#39;P1&#39; | &#39;P2&#39;) =&gt; void;
+  reset: () =&gt; void;
+}
+
+export const useCollectionStore = create&lt;CollectionState&gt;()(
+  persist(
+    (set) =&gt; ({
+      entries: [],
+      addCatch: (pokemonId, by) =&gt; set((s) =&gt; {
+        const existing = s.entries.find((e) =&gt; e.pokemonId === pokemonId);
+        if (existing) {
+          return { entries: s.entries.map((e) =&gt;
+            e.pokemonId === pokemonId
+              ? { ...e, totalCatches: e.totalCatches + 1 }
+              : e) };
+        }
+        return {
+          entries: [...s.entries, {
+            pokemonId,
+            firstCaughtBy: by,
+            firstCaughtAt: new Date().toISOString(),
+            totalCatches: 1,
+          }],
+        };
+      }),
+      reset: () =&gt; set({ entries: [] }),
+    }),
+    { name: &#39;pokemon-quiz-collection&#39; } // localStorage キー
+  )
+);
+</code></pre>
+<hr>
+<h2>付録L：起動手順（README相当）</h2>
+<pre><code class="language-bash"># 1. リポジトリクローン後
+npm install
+
+# 2. 環境変数準備
+cp .env.example .env.local
+# .env.local を編集して ANTHROPIC_API_KEY を設定
+
+# 3. ポケモンデータを一括取得（初回のみ、20〜30分）
+npm run build:data
+
+# 4. 鳴き声 mp3 変換（ffmpeg が必要、任意）
+bash scripts/convert-cries.sh
+
+# 5. 効果音プレースホルダー生成（任意）
+bash scripts/generate-placeholder-sounds.sh
+
+# 6. 開発サーバ起動
+npm run dev
+# http://localhost:3000 をブラウザで開く
+</code></pre>
+<p><strong>必要なコマンドラインツール：</strong></p>
+<ul>
+<li>Node.js 20.11.0 以上（必須）</li>
+<li>npm（Node.js同梱）</li>
+<li>ffmpeg（任意、鳴き声の Safari 対応に必要）</li>
+<li>bash（Windows は Git Bash 推奨）</li>
+</ul>
+<hr>
+<p><strong>📝 Document version:</strong> 1.8
+<strong>📅 作成日:</strong> 2026-04-23 / <strong>更新日:</strong> 2026-04-23
+<strong>👤 担当:</strong> AIクイズ考案ディレクター
+<strong>🔄 更新履歴:</strong></p>
+<ul>
+<li>v1.1: クイズ形式を「部分拡大シルエット×鳴き声」に集約／🌟図鑑ライティング演出を追加／利用範囲を内部利用に明示</li>
+<li>v1.2: 🔊<strong>図鑑説明文の読み上げ機能（TTS）</strong> を追加（§6.4）／TTSアダプタ設計／PokeAPI 説明文データ追加</li>
+<li>v1.3: 🆕 <strong>連続ズームアウトアニメーション</strong>（段階制→なめらか）／🆕 <strong>出題者ポーズ機能</strong>（早押し自動停止＋手動停止）／出題者コントロールパネル／得点を連続倍率に変更</li>
+<li>v1.4: 🆕 <strong>3人制構成</strong>（出題者1 + 回答者2）に変更／出題者は基本固定／ホスト専用ショートカット＆パネル設計／セッションデータモデル更新／ファミリーモード追加</li>
+<li>v1.5: 🆕 <strong>出題ポケモン選定ロジック</strong>（§4.6）を明文化／難易度別ランダム抽選プール／重複制御／2人難易度のハンデ戦ロジック／AIは補助情報生成に専念する方針を明確化</li>
+<li>v1.6: 🆕 <strong>技術仕様付録A〜L</strong> を追加（+1000行）／プロジェクト構造・TypeScript型定義・状態機・Claude APIプロンプト集・効果音アセット・PokeAPIキャッシュ戦略・TTSフォールバック・難易度プール完全列挙・スコア関数・フェーズ再整理・Zustand設計・起動手順／§4.2と§4.6の矛盾（特徴点データ）を解消</li>
+<li>v1.7: 🔧 レビュー再指摘事項への対応／付録K Zustandアクション全実装（スタブ解消）／SpeakOptions・GameRuntimeState型追加／lockedOutSlot導入／サブモード型整合／ディレクトリ図と音源ファイル一致／コンボボーナス意味論統一／ズーム倍率表を計算式と整合／tsconfig等設定ファイル内容を明記／鳴き声再生回数管理ルール追加</li>
+<li>v1.8: 🎯 最終レビュー指摘の完全解消／<code>GameState</code>に<code>lockedOutSlot</code>宣言追加／C.1状態遷移表とbuzz実装の整合（PAUSED中は早押し無視）／<code>loadPool</code>/<code>buildQuestion</code>/<code>updatePlayer</code>/<code>loadImage</code>/<code>shuffle</code>の実体を付録Kに追加／<code>judge</code>正解時の<code>collectionStore.addCatch</code>呼び出しを明示</li>
+</ul>
+
+</body>
+</html>

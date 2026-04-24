@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>Pokemon Quiz Battle 改善提案書 v2</h1>
+<p>ご回答に基づく <strong>最終実装仕様</strong> と、新たに追加された <strong>「選択肢キーで自動正誤判定」</strong> の設計変更をまとめます。</p>
+<blockquote>
+<p>📅 作成日: 2026-04-24
+🎯 v1 からの変更: 回答者の自動判定機能 / 図鑑をカラー画像化 / 操作説明は毎回表示
+🏷 すべての要望・新要望 <strong>実装可能</strong></p>
+</blockquote>
+<hr>
+<h2>📋 ご回答サマリー（前回質問への回答）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>質問</th>
+<th>ご回答</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>優先して見たい要素</td>
+<td><strong>シルエット画像を大きく</strong>。図鑑はカラー全体シルエットを並べる方式に変更</td>
+</tr>
+<tr>
+<td>2</td>
+<td>操作説明の表示頻度</td>
+<td><strong>ゲーム開始画面に戻るたびに表示</strong>（localStorage既読管理は不要）</td>
+</tr>
+<tr>
+<td>3</td>
+<td>TTS音声選択UI</td>
+<td><strong>不要</strong>（ON/OFFのみ）</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Safari対応</td>
+<td><strong>Chromeだけで十分</strong>（<code>.ogg</code>直接再生でOK、ffmpeg不要）</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>🆕 新要望：選択肢キーで自動正誤判定</h2>
+<h3>現状の問題点（再確認）</h3>
+<pre><code>現在のフロー:
+  回答者が早押し（Q/P）
+    ↓
+  JUDGING フェーズに移行、currentBuzzer = &#39;P1&#39; or &#39;P2&#39;
+    ↓
+  出題者が 1/2 (P1) or 9/0 (P2) でジャッジを入力
+    ↓
+  正誤判定
+</code></pre>
+<p><strong>問題</strong>: 出題者が回答者の正誤を<strong>瞬時に判断できない</strong>と進行が止まる。特に以下のケースで：</p>
+<ul>
+<li>出題者も答えがわからないポケモン</li>
+<li>回答者が画面の選択肢を指差しているが、出題者が反応に遅れる</li>
+<li>回答者の方が画面に集中していて、口頭で言わずに選択肢をタップしたい</li>
+</ul>
+<h3>✅ 修正可能：キー自動判定への変更</h3>
+<p><strong>結論：修正可能。</strong> JUDGING フェーズの入力系を <strong>「選択肢番号キー」＋「画面クリック」</strong> に置き換えます。</p>
+<hr>
+<h2>🎮 新しい操作体系（確定版）</h2>
+<h3>キー割り当て表（JUDGING フェーズ刷新版）</h3>
+<table>
+<thead>
+<tr>
+<th>フェーズ</th>
+<th>キー</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>PLAYING</strong></td>
+<td><code>Q</code></td>
+<td>🔵 P1 早押し</td>
+</tr>
+<tr>
+<td><strong>PLAYING</strong></td>
+<td><code>P</code></td>
+<td>🔴 P2 早押し</td>
+</tr>
+<tr>
+<td><strong>PLAYING</strong></td>
+<td><code>Space</code></td>
+<td>⏸ ポーズ</td>
+</tr>
+<tr>
+<td><strong>PAUSED</strong></td>
+<td><code>Space</code></td>
+<td>▶ 再開</td>
+</tr>
+<tr>
+<td><strong>JUDGING</strong> (P1 が buzz 済み)</td>
+<td><code>1</code> / <code>2</code> / <code>3</code> / <code>4</code> (/<code>5</code>/<code>6</code>)</td>
+<td><strong>P1 の選択肢 → 自動正誤判定</strong> 🆕</td>
+</tr>
+<tr>
+<td><strong>JUDGING</strong> (P2 が buzz 済み)</td>
+<td><code>1</code> / <code>2</code> / <code>3</code> / <code>4</code> (/<code>5</code>/<code>6</code>)</td>
+<td><strong>P2 の選択肢 → 自動正誤判定</strong> 🆕</td>
+</tr>
+<tr>
+<td><strong>JUDGING</strong> (口頭回答用)</td>
+<td>マウスクリック</td>
+<td>画面の「⭕正解」「❌不正解」ボタンでホスト手動判定</td>
+</tr>
+<tr>
+<td><strong>REVEAL</strong></td>
+<td><code>Enter</code></td>
+<td>⏭ 次の問題へ</td>
+</tr>
+<tr>
+<td><strong>共通</strong></td>
+<td><code>R</code></td>
+<td>🎤 鳴き声もう一度</td>
+</tr>
+</tbody></table>
+<h3>変更理由</h3>
+<ul>
+<li><strong>キー衝突の回避</strong>：現在の 1/2 = P1 ホスト判定 キーと 1/2 = 選択肢番号 がぶつかるため、<strong>ホストのキー判定を廃止し、マウスクリックのボタンに移動</strong></li>
+<li><strong>同じキー配置が両プレイヤーで使える</strong>：buzz したプレイヤー側が自分の席から <code>1〜4</code> を押す（P1 は左手側、P2 は右手側で同じ数字キーでOK）</li>
+<li><strong>6択の場合も <code>1〜6</code> で対応</strong>（hard / gachi モード）</li>
+</ul>
+<h3>使い方イメージ</h3>
+<pre><code>例：ピカチュウの問題、4択
+  ┌──────────────────────────┐
+  │ シルエット（拡大中）     │
+  │                          │
+  │ 1. ピカチュウ            │
+  │ 2. ライチュウ            │
+  │ 3. ピチュー              │
+  │ 4. プラスル              │
+  └──────────────────────────┘
+
+  P1 が「わかった！」で Q を押す
+    → JUDGING フェーズ、 currentBuzzer=P1
+    → 画面に「P1 さん、選択肢を選んでください」と表示
+    → P1 が 1 を押す
+    → correctIndex=0 と一致 → 自動で正解判定
+    → スコア加算、図鑑に追加、REVEAL 表示
+</code></pre>
+<h3>口頭回答の扱い</h3>
+<ul>
+<li>従来のように子どもが「ピカチュウ！」と叫んで答えた場合は、<strong>画面の「⭕正解」「❌不正解」ボタンをマウスクリック</strong>で出題者が判定</li>
+<li>この選択肢は画面に常時表示されるため、キー割当は不要</li>
+</ul>
+<hr>
+<h2>📐 4つの課題の最終実装仕様</h2>
+<h3>① 画面レイアウト（シルエット大）</h3>
+<p><strong>新レイアウト</strong>:</p>
+<pre><code>┌────────────────────────────────────────┐
+│ 🔵P1: ナナミ 1200pt  🔴P2: タロウ 980 │ ← 高さ 60px（薄く）
+├────────────────────────────────────────┤
+│                                        │
+│           🐾 大きなシルエット           │ ← 高さ 50%（画面の半分）
+│           （中央に配置・最大化）         │
+│                                        │
+├────────────────────────────────────────┤
+│  [1] ピカチュウ    [2] ライチュウ       │ ← 選択肢 4〜6個
+│  [3] ピチュー      [4] プラスル         │
+├────────────────────────────────────────┤
+│ 🎙HOST [⏸停止][▶次へ][⭕P1正解][❌P1不正解]│ ← ホスト操作（マウス）
+├────────────────────────────────────────┤
+│ 📘 捕獲したポケモン (右端 or 下部バー)  │ ← 図鑑（カラー画像）
+│  🟡🔴🟢🔵  (捕獲したぶんだけ並ぶ)       │
+└────────────────────────────────────────┘
+</code></pre>
+<p><strong>具体的CSS</strong>:</p>
+<ul>
+<li><code>h-screen overflow-hidden</code> で viewport 固定</li>
+<li>シルエット領域を <code>flex-1 min-h-0</code> で可能な限り拡大</li>
+<li>図鑑は<strong>捕獲後のみ</strong>表示される横スクロールバー（高さ 80px 程度）</li>
+</ul>
+<h3>② 正解時の全身表示</h3>
+<ul>
+<li>正解/タイムアウト時 <strong>zoom=1.0 に滑らかに戻る</strong>（500ms ease-out）</li>
+<li>同時に filter: brightness(0) が外れてカラー表示</li>
+<li>全身が見えたら図鑑モーダルがフェードイン</li>
+</ul>
+<h3>③ 図鑑エリアの大幅刷新（新仕様）</h3>
+<p><strong>旧仕様</strong>: 10体分のハードコードグリッドに名前だけ表示</p>
+<p><strong>新仕様</strong>:</p>
+<pre><code>📘 捕獲したポケモン
+┌──┬──┬──┬──┬──┬──┬──┐
+│⚡ │🔥│🌿│💧│   │   │   │  ← 捕獲した順に並ぶ
+│ピ│ヒ│フ│ゼ│   │   │   │     空きスロットは表示しない
+│カ│ト│シ│ニ│   │   │   │     （問題中は未捕獲＝空白）
+└──┴──┴──┴──┴──┴──┴──┘
+</code></pre>
+<p><strong>変更点</strong>:</p>
+<ul>
+<li>問題中はプレースホルダーの黒シルエットを <strong>一切表示しない</strong></li>
+<li>正解した瞬間、<strong>そのポケモンのカラー画像</strong>が図鑑にポップアップで追加</li>
+<li>未捕獲スロットは空白（表示領域を消費しない）</li>
+<li>捕獲した順で左から並ぶ（ボーナスで捕獲したプレイヤーの色で枠線）</li>
+</ul>
+<p><strong>実装</strong>:</p>
+<ul>
+<li><code>PokedexPanel</code> を全面書き換え</li>
+<li><code>collectionStore.entries</code> を直接マッピング</li>
+<li>ポケモン画像 = <code>PokemonMaster.spriteUrl</code> を使用（Phase 4 で取得済み）</li>
+<li>新規捕獲時は <code>scale(0.5) → scale(1.0)</code> の入場アニメーション</li>
+</ul>
+<h3>④ 音声（鳴き声 + TTS）</h3>
+<h4>④-A. 鳴き声（即修正）</h4>
+<p><strong>1行変更</strong>で解決：</p>
+<pre><code class="language-ts">// 修正前
+const a = new Audio(`/sounds/cries/${id}.mp3`);
+
+// 修正後
+const a = new Audio(`/sounds/cries/${id}.ogg`);
+</code></pre>
+<p>Chrome で <code>.ogg</code> 直接再生可能。1024ファイル全て存在確認済み。</p>
+<h4>④-B. TTS</h4>
+<ul>
+<li>setup 画面に「🔊 TTSテスト再生」ボタンを追加</li>
+<li>ボタンを押すと「テスト音声です」と即時発話</li>
+<li>発話できなければ「音声未検出」と赤文字表示（画面に字幕表示が担保されているため致命傷ではない）</li>
+<li>音声選択UIは省略（ご要望通り）</li>
+</ul>
+<hr>
+<h2>🛠 実装影響範囲</h2>
+<h3>変更ファイル（予定）</h3>
+<table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>変更内容</th>
+<th>規模</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src/types/index.ts</code></td>
+<td><code>GamePhase</code> に変更なし、追加型なし</td>
+<td>なし</td>
+</tr>
+<tr>
+<td><code>src/lib/scoring.ts</code></td>
+<td>変更なし</td>
+<td>なし</td>
+</tr>
+<tr>
+<td><code>src/stores/gameStore.ts</code></td>
+<td><code>answer(index)</code> アクション追加（選択肢自動判定）</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/hooks/useKeyBindings.ts</code></td>
+<td>JUDGING フェーズ専用のキーマップ追加、1/2/9/0 の判定キー削除</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/app/game/page.tsx</code></td>
+<td>レイアウト全面見直し、新キーハンドラ結線</td>
+<td>大</td>
+</tr>
+<tr>
+<td><code>src/components/ScoreBoard.tsx</code></td>
+<td>コンパクト化</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/components/SilhouetteCanvas.tsx</code></td>
+<td>全身戻しロジック + サイズを親追従に</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/components/PokedexPanel.tsx</code></td>
+<td>全面書き換え（捕獲分のみカラー画像表示）</td>
+<td>大</td>
+</tr>
+<tr>
+<td><code>src/components/HostControlPanel.tsx</code></td>
+<td>1/2/9/0 のキー記載を削除、マウスクリック版に</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/components/ChoiceButtons.tsx</code></td>
+<td>4択/6択のキー番号バッジを明記、JUDGING時にハイライト</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/components/HowToPlayOverlay.tsx</code></td>
+<td><strong>新規</strong>：毎回表示される操作説明</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/app/page.tsx</code> (タイトル)</td>
+<td>「あそびかた」ボタン追加</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/app/setup/page.tsx</code></td>
+<td>TTSテストボタン追加</td>
+<td>小</td>
+</tr>
+<tr>
+<td>テスト</td>
+<td>gameStore.test.ts に <code>answer(index)</code> のテスト 3件追加</td>
+<td>小</td>
+</tr>
+</tbody></table>
+<h3>既存テストへの影響</h3>
+<ul>
+<li><code>TC-Z-01〜07</code> のユニットテストは <strong>store の <code>judge</code> API をそのまま呼んでいる</strong> ため影響なし</li>
+<li>新規 <code>answer(index)</code> は store 内部で <code>judge(currentBuzzer, correct)</code> を呼び出す薄いラッパー</li>
+<li>E2E テストは一部書き換え必要:<ul>
+<li><strong>E2E-02</strong>: <code>page.keyboard.press(&#39;1&#39;)</code> で正解判定（従来はホストが <code>1</code> でジャッジだったが、新仕様では選択肢 1 番が正解なら正解判定）</li>
+<li><strong>E2E-03</strong>: 誤答は <code>page.keyboard.press(&#39;2&#39;)</code> 等で選択肢の誤答番号を押す</li>
+</ul>
+</li>
+</ul>
+<hr>
+<h2>🔀 新しい <code>answer(index)</code> ストアアクションの仕様</h2>
+<pre><code class="language-ts">// src/stores/gameStore.ts （新規追加）
+answer: (index: number) =&gt; {
+  const s = get();
+  if (s.phase !== &#39;JUDGING&#39;) return;
+  const q = s.currentQuestion;
+  const buzzer = s.currentBuzzer;
+  if (!q || !buzzer) return;
+  if (index &lt; 0 || index &gt;= q.choices.length) return;
+  const correct = index === q.correctIndex;
+  // 既存の judge() にスルーパス
+  get().judge(buzzer, correct);
+},
+</code></pre>
+<ul>
+<li>既存の <code>judge()</code> を再利用するため <strong>スコア計算ロジックは一切変更なし</strong></li>
+<li>テスト容易性を保持</li>
+<li>ホストのマウスクリックによる手動 judge も引き続き動作</li>
+</ul>
+<hr>
+<h2>🔑 新しいキーハンドラ（抜粋）</h2>
+<pre><code class="language-ts">// src/hooks/useKeyBindings.ts
+case &#39;1&#39;: case &#39;2&#39;: case &#39;3&#39;: case &#39;4&#39;:
+case &#39;5&#39;: case &#39;6&#39;: {
+  e.preventDefault();
+  const idx = parseInt(key, 10) - 1;
+  handlers.onAnswerIndex?.(idx);
+  break;
+}
+// 従来の onJudgeP1Correct / onJudgeP1Wrong / onJudgeP2Correct / onJudgeP2Wrong は削除
+</code></pre>
+<p>ゲームページ側：</p>
+<pre><code class="language-ts">onAnswerIndex: useCallback((idx: number) =&gt; {
+  const s = useGameStore.getState();
+  if (s.phase !== &#39;JUDGING&#39;) return;
+  const q = s.currentQuestion;
+  if (!q || idx &gt;= q.choices.length) return;
+  const correct = idx === q.correctIndex;
+  playSfx(correct ? &#39;correct&#39; : &#39;wrong&#39;);
+  if (correct) playSfx(&#39;dex_light&#39;);
+  useGameStore.getState().answer(idx);
+}, []),
+</code></pre>
+<hr>
+<h2>📦 実装順序（提案）</h2>
+<h3>Phase 6.1: 基盤改修（30〜40分）</h3>
+<ol>
+<li><code>answer(index)</code> アクションを gameStore に追加 + ユニットテスト</li>
+<li><code>useKeyBindings</code> のキーマップ変更（1〜6 → answer, 1/2/9/0 ホスト判定を削除）</li>
+<li><code>SilhouetteCanvas</code> の REVEAL 時 zoom=1.0 + transition</li>
+<li>鳴き声を <code>.ogg</code> 直参照に変更</li>
+</ol>
+<h3>Phase 6.2: UI刷新（30〜40分）</h3>
+<ol start="5">
+<li><code>HowToPlayOverlay</code> 新規作成、/game 入場時に毎回表示</li>
+<li>タイトル画面に「あそびかた」ボタン追加</li>
+<li>ゲーム画面レイアウトを <code>h-screen</code> 1画面収納に</li>
+<li><code>PokedexPanel</code> を捕獲カラー画像方式に書き換え</li>
+<li><code>HostControlPanel</code> をマウスクリック前提に</li>
+<li><code>ChoiceButtons</code> の数字バッジ強調、JUDGING時ハイライト</li>
+</ol>
+<h3>Phase 6.3: 音声 + テスト（15〜20分）</h3>
+<ol start="11">
+<li>setup画面に「TTSテスト再生」ボタン</li>
+<li>E2Eテストを新キーマップに対応して更新</li>
+<li>全テスト・lint・typecheck・実機動作確認</li>
+</ol>
+<p><strong>合計 75〜100分</strong></p>
+<hr>
+<h2>✅ 修正後の完走判定（改訂版）</h2>
+<ul>
+<li><input disabled="" type="checkbox"> 1画面スクロールなしでゲーム画面全体が見える（1920×1080 / 1366×768）</li>
+<li><input disabled="" type="checkbox"> シルエットが正解/タイムアウト時に全身ズームアウト（500ms）</li>
+<li><input disabled="" type="checkbox"> タイトル画面に「あそびかた」ボタンがある</li>
+<li><input disabled="" type="checkbox"> ゲーム画面へ入るたびに操作説明オーバーレイが表示される</li>
+<li><input disabled="" type="checkbox"> 回答者が JUDGING 中に <code>1〜4</code>（または <code>1〜6</code>）を押すと<strong>自動で正誤判定</strong>される</li>
+<li><input disabled="" type="checkbox"> 画面の「⭕正解」「❌不正解」ボタンをクリックで手動判定も可能</li>
+<li><input disabled="" type="checkbox"> ホストの 1/2/9/0 キーは<strong>廃止</strong>（選択肢番号キーと衝突しないよう）</li>
+<li><input disabled="" type="checkbox"> 図鑑が <strong>捕獲したポケモンだけカラー画像で並ぶ</strong> 方式に</li>
+<li><input disabled="" type="checkbox"> Chrome で鳴き声が聞こえる</li>
+<li><input disabled="" type="checkbox"> Setup で TTSテストボタンが動作、発話できる場合は聞こえる</li>
+<li><input disabled="" type="checkbox"> Unit Test 48件+新規3件 = 51件 全PASS</li>
+<li><input disabled="" type="checkbox"> E2Eテスト 3件 全PASS（新キーマップ対応済み）</li>
+<li><input disabled="" type="checkbox"> <code>npm run typecheck</code> / <code>lint</code> / <code>test</code> / <code>test:e2e</code> 全クリア</li>
+</ul>
+<hr>
+<h2>🚦 最終ご確認</h2>
+<p>以下の仕様で実装に入ります。<strong>問題なければ「実装OK」とお伝えください</strong>。</p>
+<h3>確定事項</h3>
+<ol>
+<li><strong>キー自動判定</strong>: JUDGING 中 <code>1〜6</code> = buzz したプレイヤーの選択肢番号で自動判定</li>
+<li><strong>ホストの 1/2/9/0 キー廃止</strong>: 代わりに画面のマウスクリックボタンで手動判定</li>
+<li><strong>図鑑</strong>: 捕獲分だけカラー画像で並ぶ方式</li>
+<li><strong>操作説明</strong>: ゲーム画面に入るたびに毎回表示（Enter で閉じる）</li>
+<li><strong>鳴き声</strong>: <code>.ogg</code> 直接再生（Chrome のみ）</li>
+<li><strong>TTS</strong>: 設定画面にテスト再生ボタンを追加、音声選択UIは省略</li>
+</ol>
+<h3>気になる点があれば</h3>
+<ul>
+<li>「キー自動判定で P1 と P2 のキーを同じにするのが不安」→ 別キーへの割当も可能です（例: P1=1234, P2=7890）</li>
+<li>「ホストの手動判定はキーでも残したい」→ 現キーを別キー（F1〜F4など）に逃がせます</li>
+<li>「図鑑は何列で並べたい？」→ デフォルトは画面横幅に応じた可変、最大10列程度を想定</li>
+</ul>
+<p>以上でよろしければ、即 <strong>Phase 6.1 → 6.2 → 6.3</strong> の順で着手します。</p>
+
+</body>
+</html>

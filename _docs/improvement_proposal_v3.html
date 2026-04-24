@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>Pokemon Quiz Battle 改善提案書 v3</h1>
+<p>v2 から <strong>「プレイヤー別GETコレクション表示」</strong> に図鑑仕様を刷新した最終版です。</p>
+<blockquote>
+<p>📅 作成日: 2026-04-24
+🎯 v2 からの変更: 図鑑 → <strong>プレイヤー別の捕獲コレクション（画面下部・左右分割）</strong>
+🏷 実装可能性: <strong>すべて対応可能</strong></p>
+</blockquote>
+<hr>
+<h2>🎯 今回の仕様変更ポイント</h2>
+<h3>旧仕様（v1・v2）</h3>
+<ul>
+<li>画面右サイドに共通の図鑑パネルを配置</li>
+<li>捕獲したポケモンが1箇所にまとまって並ぶ</li>
+<li>「誰が捕獲したか」は枠線の色でしか識別できなかった</li>
+</ul>
+<h3>✅ 新仕様（v3）</h3>
+<ul>
+<li><strong>画面下部を左右に分割</strong>、P1 / P2 それぞれ <strong>専用の GET コレクションエリア</strong></li>
+<li>各プレイヤーが正解したポケモンを <strong>その場でカラー全体シルエット</strong> として並べる</li>
+<li><strong>「問題数 / 正解数」が一目でわかる進捗バッジ付き</strong>（例: <code>3/10 GET!</code>）</li>
+<li>試合中のライバル心を煽る演出（相手のコレクションが増えていくのが見える）</li>
+</ul>
+<h3>新レイアウト イメージ</h3>
+<pre><code>┌────────────────────────────────────────────────┐
+│ 🔵 P1: ナナミ 1200pt    🔴 P2: タロウ 980pt    │  ← スコアボード
+├────────────────────────────────────────────────┤
+│                                                │
+│                                                │
+│         🐾  大きなシルエット                    │  ← 画面約45%
+│         （中央・問題画像）                      │
+│                                                │
+│                                                │
+├────────────────────────────────────────────────┤
+│  [1] ピカチュウ      [2] ライチュウ             │  ← 選択肢
+│  [3] ピチュー        [4] プラスル               │
+├───────────────────────┬────────────────────────┤
+│ 🔵 P1 GET  3/10 🏆   │ 🔴 P2 GET  2/10          │  ← 捕獲コレクション
+│ ┌──┬──┬──┬──┐        │ ┌──┬──┬──┐             │     （プレイヤー別）
+│ │⚡│🔥│🌿│  │        │ │💧│✨│  │             │
+│ └──┴──┴──┴──┘        │ └──┴──┴──┘             │
+├───────────────────────┴────────────────────────┤
+│ 🎙 HOST: おかあさん  [⏸停止] [▶次へ] [⭕P1正解] │  ← ホスト操作
+│                      [❌P1不正解] [⭕P2][❌P2]  │     （マウス主体）
+└────────────────────────────────────────────────┘
+</code></pre>
+<hr>
+<h2>🎨 プレイヤー別 GET コレクション詳細仕様</h2>
+<h3>A. 表示位置</h3>
+<ul>
+<li>画面下部、ホストパネルの上</li>
+<li>左半分 = P1エリア（青枠）、右半分 = P2エリア（赤枠）</li>
+</ul>
+<h3>B. 各エリアの内容</h3>
+<pre><code>┌───────────────────────────┐
+│ 🔵 P1 ナナミ  GET 3/10   │  ← ヘッダー：名前・進捗
+├───┬───┬───┬───┬───┬───┤
+│🟡│🔥│🌿│   │   │   │      ← 捕獲したポケモンを順に表示
+└───┴───┴───┴───┴───┴───┘     （Q1〜Q3 の正解ぶん）
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>要素</th>
+<th>仕様</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>ヘッダー</strong></td>
+<td>プレイヤー色の背景 + 名前 + <code>GET n/総問題数</code></td>
+</tr>
+<tr>
+<td><strong>進捗バッジ</strong></td>
+<td><code>3/10</code> の右側に、パーフェクト時 🏆 / 半分以上達成時 ⭐</td>
+</tr>
+<tr>
+<td><strong>アイコン</strong></td>
+<td>実際のポケモン画像（<code>PokemonMaster.spriteUrl</code>）をそのまま表示</td>
+</tr>
+<tr>
+<td><strong>サイズ</strong></td>
+<td>約 60×60px のアイコン（画面に応じて可変）</td>
+</tr>
+<tr>
+<td><strong>並び順</strong></td>
+<td><strong>捕獲した順に左から</strong>（最新のゲット分は右端）</td>
+</tr>
+<tr>
+<td><strong>空きスロット</strong></td>
+<td>表示しない（未捕獲分は白枠 or 完全非表示）</td>
+</tr>
+<tr>
+<td><strong>ホバー</strong></td>
+<td>マウスオーバーで名前がツールチップ表示</td>
+</tr>
+<tr>
+<td><strong>捕獲演出</strong></td>
+<td>新規捕獲時に <code>scale(0) → scale(1.1) → scale(1.0)</code> のポップアニメーション（400ms）</td>
+</tr>
+</tbody></table>
+<h3>C. 問題数別の調整</h3>
+<table>
+<thead>
+<tr>
+<th>questionCount</th>
+<th>表示枠数</th>
+<th>視覚</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>3 問</td>
+<td>最大3枠</td>
+<td>大きめのアイコン 80px</td>
+</tr>
+<tr>
+<td>5 問</td>
+<td>最大5枠</td>
+<td>標準サイズ 70px</td>
+</tr>
+<tr>
+<td>10 問</td>
+<td>最大10枠</td>
+<td>コンパクト 55px</td>
+</tr>
+<tr>
+<td>15〜20 問</td>
+<td>横スクロール or 2段組</td>
+<td>50px</td>
+</tr>
+</tbody></table>
+<h3>D. GAME_OVER 時の演出</h3>
+<ul>
+<li>結果画面（/result）に移行する際、捕獲コレクションが <strong>拡大演出でフェードアウト</strong></li>
+<li>結果画面では各プレイヤーの捕獲を<strong>大きく並べて表示</strong>：</li>
+</ul>
+<pre><code>結果画面レイアウト:
+┌────────────────────────────────────┐
+│ 🏆 WINNER: ナナミ (P1)              │
+├────────────────────────────────────┤
+│ 🔵 P1: 1200pt  GET 6/10            │
+│ ⚡🔥🌿💧✨⭐                      │
+│                                    │
+│ 🔴 P2: 980pt  GET 4/10              │
+│ 🟣🟠🌿💧                           │
+└────────────────────────────────────┘
+</code></pre>
+<hr>
+<h2>📐 データモデルへの影響</h2>
+<h3>既存の型で対応可能（追加変更なし）</h3>
+<pre><code class="language-ts">// src/types/index.ts （既存）
+export interface Player {
+  slot: PlayerSlot;
+  name: string;
+  color: &#39;blue&#39; | &#39;red&#39;;
+  difficulty: DifficultyLevel;
+  buzzerKey: &#39;Q&#39; | &#39;P&#39;;
+  score: number;
+  combo: number;
+  caughtIds: PokemonId[];   // ← ここをそのまま利用
+}
+</code></pre>
+<ul>
+<li>P1 / P2 それぞれの <code>caughtIds</code> を順序通りに描画するだけでOK</li>
+<li>既存の <code>judge(&#39;P1&#39;, true)</code> で <code>caughtIds</code> への追記がすでに行われているため、<strong>store のロジック変更は不要</strong></li>
+</ul>
+<h3>collectionStore は「累計図鑑」として別役割</h3>
+<table>
+<thead>
+<tr>
+<th>ストア</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>gameStore.config.players[].caughtIds</code></td>
+<td><strong>今セッションの P1/P2 別ゲット</strong>（画面下の GET コレクション）</td>
+</tr>
+<tr>
+<td><code>collectionStore.entries</code></td>
+<td><strong>全セッション累計のマイ図鑑</strong>（将来の <code>/pokedex</code> 画面用に保持）</td>
+</tr>
+</tbody></table>
+<p>今回の画面変更では gameStore を使うので、collectionStore の既存機能には一切影響なし。</p>
+<hr>
+<h2>🔧 実装変更ファイル（v2 からの追加・修正）</h2>
+<table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>v2→v3 の変更</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src/components/PokedexPanel.tsx</code></td>
+<td><strong>廃止</strong>（<code>GetCollectionRow</code> に置換）</td>
+</tr>
+<tr>
+<td><code>src/components/GetCollectionRow.tsx</code></td>
+<td><strong>新規</strong>：プレイヤー1人分の GET エリア（1コンポーネント）</td>
+</tr>
+<tr>
+<td><code>src/components/GetCollectionDock.tsx</code></td>
+<td><strong>新規</strong>：下部の左右2カラムラッパー</td>
+</tr>
+<tr>
+<td><code>src/app/game/page.tsx</code></td>
+<td>レイアウト下部に <code>GetCollectionDock</code> を配置</td>
+</tr>
+<tr>
+<td><code>src/app/result/page.tsx</code></td>
+<td>結果画面も同じ <code>GetCollectionRow</code> を再利用して拡大表示</td>
+</tr>
+</tbody></table>
+<h3>新規コンポーネントの概要</h3>
+<pre><code class="language-tsx">// src/components/GetCollectionRow.tsx
+export function GetCollectionRow({
+  player,
+  totalQuestions,
+  masterById,
+}: {
+  player: Player;
+  totalQuestions: number;
+  masterById: Map&lt;number, PokemonMaster&gt;;
+}) {
+  const ratio = player.caughtIds.length / totalQuestions;
+  const badge = ratio === 1.0 ? &#39;🏆&#39; : ratio &gt;= 0.5 ? &#39;⭐&#39; : &#39;&#39;;
+  const borderColor = player.color === &#39;blue&#39; ? &#39;border-p1&#39; : &#39;border-p2&#39;;
+
+  return (
+    &lt;div className={`flex-1 border-2 ${borderColor} rounded-lg p-2 bg-slate-800`}&gt;
+      &lt;div className=&quot;flex items-center justify-between mb-2&quot;&gt;
+        &lt;span className=&quot;text-sm font-bold&quot;&gt;
+          {player.color === &#39;blue&#39; ? &#39;🔵&#39; : &#39;🔴&#39;} {player.slot} {player.name}
+        &lt;/span&gt;
+        &lt;span className=&quot;text-xs&quot;&gt;
+          GET {player.caughtIds.length}/{totalQuestions} {badge}
+        &lt;/span&gt;
+      &lt;/div&gt;
+      &lt;div className=&quot;flex gap-1 overflow-x-auto&quot;&gt;
+        {player.caughtIds.map((id, idx) =&gt; {
+          const pm = masterById.get(id);
+          if (!pm) return null;
+          return (
+            &lt;div
+              key={`${id}-${idx}`}
+              className=&quot;flex-shrink-0 w-14 h-14 rounded bg-slate-900 p-1 animate-[popIn_0.4s_ease-out]&quot;
+              title={pm.nameJa}
+            &gt;
+              &lt;img src={pm.spriteUrl} alt={pm.nameJa} className=&quot;w-full h-full object-contain&quot; /&gt;
+            &lt;/div&gt;
+          );
+        })}
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+}
+</code></pre>
+<pre><code class="language-tsx">// src/components/GetCollectionDock.tsx
+export function GetCollectionDock({ config, masterById }: {...}) {
+  return (
+    &lt;div className=&quot;grid grid-cols-2 gap-2 p-2&quot;&gt;
+      &lt;GetCollectionRow player={config.players[0]} totalQuestions={config.questionCount} masterById={masterById} /&gt;
+      &lt;GetCollectionRow player={config.players[1]} totalQuestions={config.questionCount} masterById={masterById} /&gt;
+    &lt;/div&gt;
+  );
+}
+</code></pre>
+<h3>popIn アニメーションのCSS（globals.cssに追加）</h3>
+<pre><code class="language-css">@keyframes popIn {
+  0%   { transform: scale(0);    opacity: 0; }
+  60%  { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1.0);  opacity: 1; }
+}
+</code></pre>
+<hr>
+<h2>📝 v2 で決定した他の仕様（変更なし・再掲）</h2>
+<h3>① 画面レイアウト</h3>
+<ul>
+<li><code>h-screen overflow-hidden</code> で1画面固定</li>
+<li>シルエット最大化</li>
+</ul>
+<h3>② 正解時の全身表示</h3>
+<ul>
+<li>REVEAL フェーズで zoom=1.0 + 500ms transition</li>
+</ul>
+<h3>③ 操作説明オーバーレイ</h3>
+<ul>
+<li>ゲーム画面（/game）に入るたびに表示</li>
+<li>Enter または任意クリックで閉じる</li>
+<li>localStorage は使わない</li>
+</ul>
+<h3>④-A 鳴き声</h3>
+<ul>
+<li><code>.ogg</code> 直接再生</li>
+</ul>
+<h3>④-B TTS</h3>
+<ul>
+<li>setup画面にテスト再生ボタン</li>
+</ul>
+<h3>🆕 自動正誤判定</h3>
+<ul>
+<li>JUDGING 中の <code>1〜6</code> = buzz したプレイヤーの選択肢 → 自動判定</li>
+<li>ホストの 1/2/9/0 キー判定は廃止、マウスクリックに統一</li>
+</ul>
+<hr>
+<h2>🗓 実装順序（v3）</h2>
+<h3>Phase 6.1: 基盤改修（30〜40分）</h3>
+<ol>
+<li><code>answer(index)</code> アクションを gameStore に追加 + ユニットテスト</li>
+<li><code>useKeyBindings</code> のキーマップ変更（1〜6 → answer）</li>
+<li><code>SilhouetteCanvas</code> の REVEAL 時 zoom=1.0 + transition</li>
+<li>鳴き声 <code>.ogg</code> 直参照に変更</li>
+</ol>
+<h3>Phase 6.2: UI刷新（40〜50分）</h3>
+<ol start="5">
+<li><code>HowToPlayOverlay</code> 新規作成、/game 入場時に毎回表示</li>
+<li>タイトル画面に「あそびかた」ボタン追加</li>
+<li>ゲーム画面レイアウトを <code>h-screen</code> 1画面収納に</li>
+<li><strong><code>GetCollectionRow</code> / <code>GetCollectionDock</code> 新規作成（プレイヤー別GET表示）</strong> 🆕</li>
+<li><code>PokedexPanel</code> を削除、新仕様に置き換え</li>
+<li>popIn アニメーションを globals.css に追加</li>
+<li><code>HostControlPanel</code> をマウスクリック前提に</li>
+<li><code>ChoiceButtons</code> の数字バッジ強調、JUDGING時ハイライト</li>
+</ol>
+<h3>Phase 6.3: 結果画面 + 音声 + テスト（20〜25分）</h3>
+<ol start="13">
+<li>結果画面（/result）も <code>GetCollectionRow</code> を再利用して拡大表示</li>
+<li>setup画面に「TTSテスト再生」ボタン</li>
+<li>E2Eテストを新キーマップに対応して更新</li>
+<li>全テスト・lint・typecheck・実機動作確認</li>
+</ol>
+<p><strong>合計 90〜115分</strong></p>
+<hr>
+<h2>✅ 修正後の完走判定（v3版）</h2>
+<ul>
+<li><input disabled="" type="checkbox"> 1画面スクロールなしでゲーム画面全体が見える</li>
+<li><input disabled="" type="checkbox"> シルエットが正解/タイムアウト時に全身ズームアウト</li>
+<li><input disabled="" type="checkbox"> タイトル画面に「あそびかた」ボタンがある</li>
+<li><input disabled="" type="checkbox"> ゲーム画面へ入るたびに操作説明オーバーレイが表示される</li>
+<li><input disabled="" type="checkbox"> 回答者が JUDGING 中に <code>1〜4</code>（または <code>1〜6</code>）を押すと自動で正誤判定される</li>
+<li><input disabled="" type="checkbox"> 画面の「⭕正解」「❌不正解」ボタンをクリックで手動判定も可能</li>
+<li><input disabled="" type="checkbox"> <strong>画面下部に P1 / P2 専用の GET コレクションエリアが左右に並ぶ</strong> 🆕</li>
+<li><input disabled="" type="checkbox"> <strong>捕獲した瞬間にカラー画像がポップアニメーションで追加される</strong> 🆕</li>
+<li><input disabled="" type="checkbox"> <strong><code>GET n/totalQuestions</code> の進捗表示と達成バッジ（🏆/⭐）が出る</strong> 🆕</li>
+<li><input disabled="" type="checkbox"> 結果画面でも同じスタイルで捕獲コレクションが大きく並ぶ</li>
+<li><input disabled="" type="checkbox"> Chrome で鳴き声が聞こえる</li>
+<li><input disabled="" type="checkbox"> Setup で TTSテストボタンが動作</li>
+<li><input disabled="" type="checkbox"> Unit Test 48件 + 新規3件 = 51件 全PASS</li>
+<li><input disabled="" type="checkbox"> E2Eテスト 3件 全PASS</li>
+<li><input disabled="" type="checkbox"> <code>npm run typecheck</code> / <code>lint</code> / <code>test</code> / <code>test:e2e</code> 全クリア</li>
+</ul>
+<hr>
+<h2>🚦 最終ご確認</h2>
+<p>以下の仕様で実装に入ります。<strong>問題なければ「実装OK」とお伝えください</strong>。</p>
+<h3>確定事項（v3）</h3>
+<ol>
+<li><strong>キー自動判定</strong>: JUDGING 中 <code>1〜6</code> = buzz したプレイヤーの選択肢番号で自動判定</li>
+<li><strong>ホストの 1/2/9/0 キー廃止</strong>: マウスクリックボタンで手動判定</li>
+<li><strong>画面下部に P1/P2 別 GET コレクション</strong>: 各自のゲットポケモンをカラー画像で横並び表示 🆕</li>
+<li><strong><code>GET n/m</code> の進捗表示</strong>: プレイヤーごとに正解数/総問題数を表示 🆕</li>
+<li><strong>捕獲時のポップアニメーション</strong>: <code>scale(0) → 1.15 → 1.0</code> (400ms) 🆕</li>
+<li><strong>操作説明</strong>: ゲーム画面に入るたびに毎回表示</li>
+<li><strong>鳴き声</strong>: <code>.ogg</code> 直接再生（Chrome のみ対応）</li>
+<li><strong>TTS</strong>: 設定画面にテスト再生ボタン、音声選択UIは省略</li>
+</ol>
+<h3>調整したい細部（任意・お聞かせください）</h3>
+<ul>
+<li>捕獲アイコンのサイズ: 5問なら <strong>大</strong> / 10問なら <strong>中</strong> / 15〜20問なら <strong>小</strong> に自動調整で良いか？</li>
+<li>コレクション枠の背景色: 現案は薄い青（P1側）・薄い赤（P2側）だが、<strong>ポケモンの黄色/赤/緑など自然色</strong>にした方が見栄えする？</li>
+<li>結果画面での捕獲表示: ゲーム画面と同じサイズ？ <strong>より大きくドーン！と見せる</strong> 演出が良い？</li>
+<li>パーフェクト達成時（GET n/n）の特別演出: バッジ🏆だけで良いか、<strong>画面全体に🎉エフェクト</strong> も欲しいか？</li>
+</ul>
+<p>以上、ご判断いただければ <strong>Phase 6 実装 → 全機能動作確認</strong> までフルでお任せいただけます。</p>
+
+</body>
+</html>

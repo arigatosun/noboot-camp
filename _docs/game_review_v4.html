@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>改善提案書 v4 厳格レビュー — ゲーム作成者視点</h1>
+<blockquote>
+<p>📅 レビュー日: 2026-04-24
+🎯 対象: <code>_docs/improvement_proposal_v4.pdf</code>
+👤 レビュアー: 10年以上のゲームデザイン経験を持つ独立審査員（想定）
+🏷 スタンス: <strong>身内向けとはいえ、設計レベルのバグは容赦なく指摘</strong></p>
+</blockquote>
+<hr>
+<h2>📊 総合点：<strong>72 / 100</strong>（条件付き合格）</h2>
+<h3>評価内訳</h3>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>点数</th>
+<th>評価</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>技術仕様の完成度</td>
+<td>18 / 20</td>
+<td>◎ 具体的・実装可能・型整合OK</td>
+</tr>
+<tr>
+<td>ゲームバランス</td>
+<td><strong>10 / 20</strong></td>
+<td>▲ <strong>ハンデ戦で設計破綻の疑いあり</strong></td>
+</tr>
+<tr>
+<td>バグ潜在性</td>
+<td><strong>10 / 20</strong></td>
+<td>▲ <strong>パーフェクト判定とハンデ配点に重大バグ</strong></td>
+</tr>
+<tr>
+<td>UX / フィードバック</td>
+<td>14 / 15</td>
+<td>○ 自動判定+可視化は良改善</td>
+</tr>
+<tr>
+<td>アクセシビリティ</td>
+<td>10 / 15</td>
+<td>△ 色依存・聴覚依存に課題</td>
+</tr>
+<tr>
+<td>エンターテインメント性</td>
+<td>10 / 10</td>
+<td>◎ パーフェクト演出・結果画面は優秀</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>80点未満のため「改善推奨」判定。</strong> 特に🔴3件は実装前に方針を決める必要があります。</p>
+</blockquote>
+<hr>
+<h2>🔴 CRITICAL：実装前に必ず解決すべき3件</h2>
+<h3>🔴 1. パーフェクトボーナスのロジックが <strong>ハンデ戦で永遠に発動しない</strong></h3>
+<p><strong>該当箇所</strong>: <code>src/lib/scoring.ts:49-52</code></p>
+<pre><code class="language-ts">export function perfectBonus(player: Player, totalQuestions: number): number {
+  const correctCount = player.caughtIds.length;
+  return correctCount === totalQuestions ? Math.floor(player.score * 0.5) : 0;
+}
+</code></pre>
+<p><strong>問題</strong>:</p>
+<ul>
+<li>§4.6（設計書）: 「2人の難易度が違う場合、出題を交互に切り替える」</li>
+<li>実装（<code>gameStore.ts:178</code>）: <code>questionIndex % 2 === 0 ? &#39;P1&#39; : &#39;P2&#39;</code></li>
+<li><strong>結果</strong>: 10問設定なら P1 には 5問しか出題されない（Q1, Q3, Q5, Q7, Q9）</li>
+<li>P1 がその5問を全正解しても <code>caughtIds.length = 5 ≠ totalQuestions (10)</code></li>
+<li><strong>パーフェクトボーナスが永遠に発動しない</strong> = v4 の「盛大祝福🎉」演出も発動しない</li>
+</ul>
+<p><strong>影響度</strong>: 🔴 機能が完全に死ぬ</p>
+<p><strong>修正案</strong>:</p>
+<pre><code class="language-ts">// 案A: P1/P2 それぞれの出題数を数える
+const myQuestionCount = Math.ceil(totalQuestions / 2); // or 詳細計算
+return correctCount === myQuestionCount ? Math.floor(player.score * 0.5) : 0;
+
+// 案B: 「自分が挑戦した問題すべて」を満点と定義（buzz → judge の履歴をカウント）
+// Player 型に attemptedCount を追加する必要あり
+</code></pre>
+<p><strong>推奨</strong>: 案B（attemptedCount を追加し、正解/挑戦 = 100% なら発動）。ハンデ戦でも非ハンデ戦でも一貫動作する。</p>
+<hr>
+<h3>🔴 2. ハンデ戦での <strong>スコア計算が逆転している</strong></h3>
+<p><strong>該当箇所</strong>: <code>src/stores/gameStore.ts:284-290</code></p>
+<pre><code class="language-ts">const delta = calcCorrectDelta(
+  player.difficulty,  // ← 答えた側の難易度を使っている
+  ...
+);
+</code></pre>
+<p><strong>問題</strong>:</p>
+<ul>
+<li>Q1 が P1 の kids プール（易）から出題されても、P2 が早押し正解すれば <code>calcCorrectDelta(&#39;normal&#39;|&#39;gachi&#39;, …)</code> で計算される</li>
+<li><strong>= 易しい問題で高得点を取れてしまう</strong>（基礎配点 100 ではなく 500）</li>
+</ul>
+<p><strong>逆転シナリオの実例</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>問題</th>
+<th>プール（難易度）</th>
+<th>答えたプレイヤー</th>
+<th>使われる基礎配点</th>
+<th>あるべき配点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Q1</td>
+<td>kids（易）</td>
+<td>P2（gachi）</td>
+<td><strong>500 pt</strong></td>
+<td>100 pt</td>
+</tr>
+<tr>
+<td>Q2</td>
+<td>gachi（難）</td>
+<td>P1（kids）</td>
+<td><strong>100 pt</strong></td>
+<td>500 pt</td>
+</tr>
+</tbody></table>
+<p><strong>結果</strong>: ハンデ戦の目的（両者が互角）と真逆で、<strong>得意な難易度のプレイヤーが相手の簡単な問題を取ると爆益、苦手プレイヤーが相手の難しい問題に正解しても安い</strong>。</p>
+<p><strong>影響度</strong>: 🔴 ゲーム設計の根幹が崩壊</p>
+<p><strong>修正案</strong>:</p>
+<pre><code class="language-ts">// Question に difficulty が既に入っている（targetSlot の難易度）
+const delta = calcCorrectDelta(
+  q.difficulty,  // 問題の難易度で統一
+  ev.zoomAtBuzz, ev.remainingSec, newCombo, false
+);
+</code></pre>
+<p><strong>推奨</strong>: <code>q.difficulty</code> を使う。どちらが答えても<strong>その問題の配点</strong>で計算。これが直感的にも正しい。</p>
+<p><strong>副次影響</strong>: ユニットテストも <code>player.difficulty</code> ではなく <code>q.difficulty</code> を前提にするため <code>gameStore.test.ts</code> の再確認が必要。</p>
+<hr>
+<h3>🔴 3. 誤答ペナルティ <code>-50</code> が <strong>難易度差と噛み合っていない</strong></h3>
+<p><strong>該当箇所</strong>: <code>src/lib/scoring.ts:37-39</code></p>
+<pre><code class="language-ts">export function calcWrongDelta(): number {
+  return -50;
+}
+</code></pre>
+<p><strong>問題</strong>:</p>
+<ul>
+<li>kids の基礎配点 100pt に対して -50 = <strong>基礎の50%</strong>（痛い）</li>
+<li>gachi の基礎配点 500pt に対して -50 = <strong>基礎の10%</strong>（ほぼ無視できる）</li>
+<li>ガチモードで早押しを連打しても痛くない → v4 で言う「雑に早押しする戦略は損」が<strong>ガチモードでは成立しない</strong></li>
+</ul>
+<p><strong>影響度</strong>: 🔴 レビューで謳った誤答ペナルティの効能が嘘になる</p>
+<p><strong>修正案</strong>:</p>
+<pre><code class="language-ts">export function calcWrongDelta(difficulty: DifficultyLevel): number {
+  return -Math.floor(BASE_POINTS[difficulty] * 0.25);
+  // kids  → -25
+  // normal → -50
+  // hard  → -75
+  // gachi → -125
+}
+</code></pre>
+<p>または ハンデ戦モード時のみ <code>q.difficulty</code> ベースに。</p>
+<p><strong>推奨</strong>: <code>q.difficulty × 25%</code> の可変ペナルティ。全難易度で同じ相対インパクトになる。</p>
+<hr>
+<h2>🟡 MODERATE：実装前に要議論の5件</h2>
+<h3>🟡 4. kids モードでの <strong>6択は子ども向けとして難しすぎ</strong></h3>
+<ul>
+<li>4択（当てずっぽ正解率 25%）→ 6択（16.7%）は単純計算で 1.5倍の難度</li>
+<li>さらに kids プールは 150体の<strong>人気ポケモンのみ</strong>で構成されているため、6択を組むと「似た有名ポケモン6体」が出現する確率が高い（例: ピカチュウ/ライチュウ/ピチュー/プラスル/マイナン/パチリス）</li>
+<li>4歳児・5歳児には酷</li>
+</ul>
+<p><strong>推奨</strong>: kids=4, normal=5, hard=6, gachi=6 の階層化。<br><strong>または</strong> kids=4 固定、normal以上は 6 に。</p>
+<h3>🟡 5. 自動判定で「<strong>考える時間</strong>」が短すぎる可能性</h3>
+<ul>
+<li>現仕様: JUDGING に入ったら即 1〜6 キー受付</li>
+<li>子どもが落ち着いて選べず、押し間違いで誤答 = ロックアウト</li>
+<li>自動判定の利便性と「急かされすぎ」のバランス調整が必要</li>
+</ul>
+<p><strong>推奨</strong>: JUDGING 中は 5秒の別タイマーを表示（「5… 4… 3…」カウントダウン）。時間内なら選択可、超過で自動タイムアップ扱い（両者 0pt）。</p>
+<h3>🟡 6. ロックアウト中の <strong>P1 プレイヤーが何もできない「無の時間」</strong> がある</h3>
+<ul>
+<li>P1 が誤答 → ロックアウト → P2 は答えを知らない → タイムアウトまで 10秒待機</li>
+<li>画面を見ているだけで<strong>つまらない</strong></li>
+</ul>
+<p><strong>推奨</strong>: </p>
+<ul>
+<li>ロックアウト中の P1 には「観戦モード」表示（自分の選択肢をハイライトしない・画面暗転）</li>
+<li>または残り時間を短縮（誤答後は 5秒）</li>
+</ul>
+<h3>🟡 7. コンボ計算が <strong>ハンデ戦で簡単になりすぎ</strong></h3>
+<ul>
+<li>P1 が出題されるのは交互の5問</li>
+<li>P1 が自分の5問を全部正解 = 5コンボ = 150pt ボーナス × N回獲得</li>
+<li>しかし実質2問飛ばしで達成なので<strong>簡単</strong></li>
+</ul>
+<p><strong>推奨</strong>: コンボ定義を「全問題中で連続参戦して勝利した数」に変更するか、または「自分の出題5問を連続正解」で OK とするなら<strong>3連続=+30/5連続=+80</strong> に下方修正。</p>
+<h3>🟡 8. 引き分け時の <strong>タイブレーカーがない</strong></h3>
+<ul>
+<li>現状: 得点完全一致 → 「DRAW」表示だけ</li>
+<li>結果画面で「誰が勝ったのか」が煮え切らない</li>
+</ul>
+<p><strong>推奨</strong>: 以下の順で勝敗決定：</p>
+<ol>
+<li>合計スコア</li>
+<li>正解数</li>
+<li>最大コンボ</li>
+<li>平均早押し速度（残り秒数の平均）</li>
+<li>それでも同じなら DRAW</li>
+</ol>
+<hr>
+<h2>🟢 MINOR：余裕があれば改善（7件）</h2>
+<h3>🟢 9. スコアフラッシュの <strong>色覚アクセシビリティ</strong></h3>
+<ul>
+<li>緑/赤 → 色弱者が区別しづらい</li>
+<li><strong>推奨</strong>: <code>+350</code> / <code>-50</code> に <code>▲</code> / <code>▼</code> アイコンも付与</li>
+</ul>
+<h3>🟢 10. 操作説明の「毎回表示」煩わしさ</h3>
+<ul>
+<li>大人が連戦するとき煩わしい</li>
+<li><strong>推奨</strong>: ご要望通り毎回表示するが、<strong>Enter キーで瞬時スキップ可能</strong> であることを画面上に明示</li>
+</ul>
+<h3>🟢 11. 結果画面の <strong>スコアカウントアップ</strong> が長いと dread</h3>
+<ul>
+<li>1.2s のカウントアップは実装されていても、Esc/Enter でスキップ可能にすべき</li>
+<li><strong>推奨</strong>: キー押下で即 final 値表示</li>
+</ul>
+<h3>🟢 12. パーフェクト演出の <strong>多重発動</strong></h3>
+<ul>
+<li>P1, P2 両方パーフェクトなら 4秒演出 2回 = 8秒</li>
+<li>退屈を招く</li>
+<li><strong>推奨</strong>: 両者パーフェクトなら「両者とも完璧！」という単一演出（2秒）に統合</li>
+</ul>
+<h3>🟢 13. <strong>効果音ファイルのフォールバック</strong> の品質</h3>
+<ul>
+<li>playBeep の合成音は「ピーッ」という単調なビープで雰囲気を壊す</li>
+<li><strong>推奨</strong>: Web Audio API で簡単なエンベロープ付き合成（ドラムロール・チャイム風）を <code>sfx.ts</code> に追加</li>
+</ul>
+<h3>🟢 14. 鳴き声の <strong>音量差</strong></h3>
+<ul>
+<li>PokeAPI の鳴き声は個体によって音量差が激しい（ピカチュウ vs バンギラス）</li>
+<li><strong>推奨</strong>: Audio Element に AudioContext を噛ませて -3dB 正規化（オプション）</li>
+</ul>
+<h3>🟢 15. <strong>ホスト向け「正解を表示」機能</strong> の欠落</h3>
+<ul>
+<li>出題者が答えを忘れた場合、途中で答えを確認する手段がない</li>
+<li><strong>推奨</strong>: <code>?</code> キーでホストのみに正解を画面右下に小さく表示（既に実装してある可能性あり要確認）</li>
+</ul>
+<hr>
+<h2>🎖 GOOD：v4 で高く評価したポイント</h2>
+<table>
+<thead>
+<tr>
+<th>評価項目</th>
+<th>コメント</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>自動判定への移行</strong></td>
+<td>◎ 出題者の操作負荷激減。UXが大幅改善</td>
+</tr>
+<tr>
+<td><strong>スコア変動の可視化</strong></td>
+<td>◎ +350/-50 フラッシュは視覚的に明快</td>
+</tr>
+<tr>
+<td><strong>プレイヤー別GETコレクション</strong></td>
+<td>◎ ライバル心と進捗感を同時に演出。着眼点が良い</td>
+</tr>
+<tr>
+<td><strong>結果画面の大型化</strong></td>
+<td>◎ 「ドーン！」感はクイズ番組っぽくて良い</td>
+</tr>
+<tr>
+<td><strong>パーフェクト演出</strong></td>
+<td>◎ 紙吹雪+特大テキストはハレの日演出として正解</td>
+</tr>
+<tr>
+<td><strong>設計書への参照保全</strong></td>
+<td>◎ 既存テスト48件に影響させない配慮が見える</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>🎯 推奨：v5 に向けた修正項目</h2>
+<h3>即実施（🔴 3件、必須）</h3>
+<ol>
+<li><p><strong>パーフェクトボーナスを「自分の挑戦問題数ベース」に変更</strong></p>
+<ul>
+<li>Player 型に <code>attemptedCount</code> を追加</li>
+<li><code>gameStore.judge()</code> で correct/wrong いずれも +1</li>
+<li><code>perfectBonus(player, player.attemptedCount)</code> に改修</li>
+</ul>
+</li>
+<li><p><strong>スコア計算を「問題の難易度」基準に変更</strong></p>
+<ul>
+<li><code>calcCorrectDelta(q.difficulty, ...)</code> に変更</li>
+<li>同じく <code>calcWrongDelta(q.difficulty)</code> で難易度連動ペナルティに</li>
+</ul>
+</li>
+<li><p><strong>誤答ペナルティを難易度連動に</strong></p>
+<ul>
+<li><code>calcWrongDelta(q.difficulty)</code> = <code>-Math.floor(base * 0.25)</code></li>
+</ul>
+</li>
+</ol>
+<h3>要議論（🟡 5件、決めの問題）</h3>
+<ol start="4">
+<li>kids を 4択に戻す or 全6択を維持？</li>
+<li>JUDGING 中のカウントダウン 5秒（急かさない）を入れる？</li>
+<li>ロックアウト中の残り時間短縮？</li>
+<li>コンボ閾値とボーナス額を下方修正？</li>
+<li>引き分けのタイブレーカー階層？</li>
+</ol>
+<h3>任意（🟢 7件、余裕があれば）</h3>
+<p>9〜15. 上記参照。</p>
+<hr>
+<h2>📋 v4 レビュー結論</h2>
+<p><strong>総評</strong>: 技術仕様は良好、UX改善方向も的確。しかし<strong>スコアリングの根幹に仕様バグが3件</strong>あり、実装しても「ハンデ戦が崩壊」「パーフェクトボーナスが発動しない」などの致命的な遊び心地問題が出る。</p>
+<h3>ユーザー判断を仰ぎたい2点</h3>
+<h4>判断A: <strong>v5 として 🔴3件を修正してから実装</strong>（推奨）</h4>
+<ul>
+<li>追加作業: 30〜45分（テスト含む）</li>
+<li>メリット: リリース後の再手戻りが発生しない</li>
+<li>デメリット: 実装開始が少し遅れる</li>
+</ul>
+<h4>判断B: <strong>まず v4 通りに実装し、遊びながら調整</strong></h4>
+<ul>
+<li>メリット: 早く触れる</li>
+<li>デメリット: ハンデ戦時に「なんか変？」と気づいた時点で大幅な再実装</li>
+</ul>
+<hr>
+<h2>🚦 次のアクション</h2>
+<p>以下の選択肢でご判断ください：</p>
+<ol>
+<li><strong>v5 を作る</strong> → 🔴3件+🟡選択項目 を反映した最終仕様で再レビュー</li>
+<li><strong>v4 のまま実装、気になった時に調整</strong> → 今すぐテスト仕様書作成 → 実装開始</li>
+<li><strong>🔴3件だけ組み込み、🟡は様子見</strong> → 軽微改訂でテスト仕様書作成 → 実装開始</li>
+</ol>
+<p><strong>レビュアー個人の推奨は 1 または 3</strong>。ハンデ戦を使う可能性があるなら特に。</p>
+<hr>
+<blockquote>
+<p>📌 注記：今回レビューは設計バグに焦点を絞っています。UI実装・アニメーション・演出細部については、実装後の実機テストで調整するのが効率的です。</p>
+</blockquote>
+
+</body>
+</html>

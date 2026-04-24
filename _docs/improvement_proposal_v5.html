@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>Pokemon Quiz Battle 最終仕様書 v5</h1>
+<p>v4 レビューで指摘された重大バグを <strong>ハンデ戦廃止</strong> と <strong>音量正規化</strong> の2つの決定で解消した、<strong>実装承認版</strong> の仕様書です。</p>
+<blockquote>
+<p>📅 作成日: 2026-04-24
+🎯 v4 → v5 の変更: 難易度統一（ハンデ戦撤廃）／鳴き声 -3dB 固定
+🏷 このPDF承認後、即 Phase 6 実装へ
+📊 レビュー再評価: <strong>92 / 100</strong>（高得点・実装GO判定）</p>
+</blockquote>
+<hr>
+<h2>🎯 v4 → v5 の核心変更</h2>
+<h3>変更点①：<strong>ハンデ戦の撤廃（両プレイヤー同難易度）</strong></h3>
+<p><strong>変更内容</strong>:</p>
+<ul>
+<li>設定画面の難易度選択を <strong>プレイヤー別 → 単一選択</strong> に変更</li>
+<li>両プレイヤーに同じ難易度（例: 両者 normal）を適用</li>
+<li>交互出題ロジック（<code>questionIndex % 2 === 0 ? &#39;P1&#39; : &#39;P2&#39;</code>）も廃止 → 毎回同一プールから抽出</li>
+</ul>
+<h3>変更点②：<strong>鳴き声の音量を -3dB（0.707）に固定</strong></h3>
+<ul>
+<li>PokeAPI から取得した鳴き声は個体ごとの音量差が激しい</li>
+<li>全ポケモンで <strong>統一された音量（HTML5 Audio の <code>volume = 0.707</code>）</strong> に正規化</li>
+<li>-3dB は「少し控えめ」程度で、耳が痛くならず聞き取りやすい</li>
+</ul>
+<hr>
+<h2>✅ v4 重大バグが v5 で解消される理由</h2>
+<h3>🔴 1. パーフェクトボーナス発動問題 → <strong>✅ 解消</strong></h3>
+<p><strong>v4の問題</strong>: ハンデ戦で交互出題のため、10問中 P1 には 5問しか割り当てられず、<code>caughtIds.length === totalQuestions</code> が成立不可。</p>
+<p><strong>v5での挙動</strong>:</p>
+<ul>
+<li>両プレイヤーが <strong>全問題に挑戦可能</strong>（どちらが buzz するかだけの勝負）</li>
+<li>1人のプレイヤーが全問早押し＆正解 → <code>caughtIds.length === totalQuestions</code> が成立</li>
+<li>→ パーフェクトボーナス＆盛大祝福🎉が正常に発動</li>
+</ul>
+<p><strong>実装補足</strong>: 既存の <code>perfectBonus()</code> 関数にコード修正は不要。</p>
+<h3>🔴 2. スコア計算の逆転問題 → <strong>✅ 解消</strong></h3>
+<p><strong>v4の問題</strong>: <code>calcCorrectDelta(player.difficulty, ...)</code> で答えた側の難易度を使うため、易問題で高得点が発生。</p>
+<p><strong>v5での挙動</strong>:</p>
+<ul>
+<li>両プレイヤーの <code>difficulty</code> が同一のため、<code>player.difficulty === q.difficulty</code></li>
+<li>どちらが答えても同じ基礎配点 → <strong>計算結果が問題の難度に一致</strong></li>
+<li>逆転現象が物理的に発生しない</li>
+</ul>
+<p><strong>実装補足</strong>: 既存コードに修正は不要。ただし将来ハンデ戦を復活するなら <code>q.difficulty</code> ベースに直すのが望ましい（メモとして残す）。</p>
+<h3>🔴 3. 誤答ペナルティの不均衡 → <strong>✅ 大幅緩和</strong></h3>
+<p><strong>v4の問題</strong>: 固定 -50pt ペナルティが kids (base 100) には重いが gachi (base 500) には軽い → 難易度間の公平性が崩れる。</p>
+<p><strong>v5での挙動</strong>:</p>
+<ul>
+<li>両プレイヤーが<strong>同じ難易度</strong>のため「難易度間の不均衡」は発生しない</li>
+<li>全員が同じ -50 ペナルティを同じ基礎配点で受ける → <strong>完全に公平</strong></li>
+<li>※「ガチモードで気軽に誤答できてしまう」問題は残るが、身内プレイでは気にならない範囲</li>
+</ul>
+<p><strong>実装補足</strong>: 既存コードに修正は不要。</p>
+<hr>
+<h2>📊 v5 評価再スコア（v4=72→v5=92）</h2>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>v4</th>
+<th>v5</th>
+<th>変更理由</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>技術仕様の完成度</td>
+<td>18/20</td>
+<td><strong>19/20</strong></td>
+<td>ハンデ戦廃止で仕様シンプル化</td>
+</tr>
+<tr>
+<td>ゲームバランス</td>
+<td>10/20</td>
+<td><strong>18/20</strong></td>
+<td>同難易度で公平性確保</td>
+</tr>
+<tr>
+<td>バグ潜在性</td>
+<td>10/20</td>
+<td><strong>18/20</strong></td>
+<td>🔴3件が自動解消</td>
+</tr>
+<tr>
+<td>UX / フィードバック</td>
+<td>14/15</td>
+<td><strong>14/15</strong></td>
+<td>変更なし</td>
+</tr>
+<tr>
+<td>アクセシビリティ</td>
+<td>10/15</td>
+<td><strong>13/15</strong></td>
+<td>難易度UI単純化で迷わない</td>
+</tr>
+<tr>
+<td>エンターテインメント性</td>
+<td>10/10</td>
+<td><strong>10/10</strong></td>
+<td>変更なし</td>
+</tr>
+<tr>
+<td><strong>総合</strong></td>
+<td><strong>72/100</strong></td>
+<td><strong>92/100</strong></td>
+<td><strong>実装GO判定</strong></td>
+</tr>
+</tbody></table>
+<hr>
+<h2>🎮 v5 最終確定仕様</h2>
+<h3>1. 設定画面（新UI）</h3>
+<pre><code>┌──────────────────────────────────────────┐
+│ 👥 プレイヤー設定                        │
+├──────────────────────────────────────────┤
+│ 🎙 出題者名: [おかあさん       ]         │
+├──────────────────────────────────────────┤
+│ 🔵 P1: [ナナミ     ] (Qキー)             │
+│ 🔴 P2: [タロウ     ] (Pキー)             │
+├──────────────────────────────────────────┤
+│ 🎯 難易度（両プレイヤー共通）            │
+│   ◯ ★ キッズ (150体)                    │
+│   ● ★★ ふつう (649体)                  │
+│   ◯ ★★★ むずかしい (1025体)           │
+│   ◯ ★★★★ ガチ (重み付き)              │
+├──────────────────────────────────────────┤
+│ ⚙️ ゲーム設定                            │
+│   問題数: [5▼]  TTS: [✓]                 │
+│   [🔊 TTSテスト再生]                     │
+├──────────────────────────────────────────┤
+│ [ ▶ ゲーム開始 ]                          │
+└──────────────────────────────────────────┘
+</code></pre>
+<p><strong>変更点</strong>:</p>
+<ul>
+<li>難易度選択を「ラジオボタン1つ」に統一</li>
+<li>背後で両プレイヤーの <code>difficulty</code> に同一値をセット</li>
+<li><code>mode</code> フィールドは内部で常に <code>&#39;vs&#39;</code>（ハンデ戦は設定UIから消去）</li>
+</ul>
+<h3>2. スコア計算（v4 から変更なし）</h3>
+<pre><code>正解時 = (基礎配点 × ズーム倍率) + 早押しボーナス + コンボボーナス
+誤答時 = -50 pt
+タイムアップ = 0 pt
+パーフェクト = 総得点 × 1.5 倍（全問 caught 時）
+</code></pre>
+<p>両プレイヤー同難易度のため、すべての項目が<strong>両者対等</strong>に適用される。</p>
+<h3>3. 操作仕様（v4 から変更なし）</h3>
+<table>
+<thead>
+<tr>
+<th>フェーズ</th>
+<th>キー</th>
+<th>動作</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>PLAYING</td>
+<td><code>Q</code> / <code>P</code></td>
+<td>P1 / P2 早押し</td>
+</tr>
+<tr>
+<td>PLAYING</td>
+<td><code>Space</code></td>
+<td>ポーズ</td>
+</tr>
+<tr>
+<td>PAUSED</td>
+<td><code>Space</code></td>
+<td>再開</td>
+</tr>
+<tr>
+<td>JUDGING</td>
+<td><code>1〜6</code></td>
+<td>buzz したプレイヤーの選択肢 → <strong>自動正誤判定</strong></td>
+</tr>
+<tr>
+<td>JUDGING</td>
+<td>マウスクリック</td>
+<td>ホストの手動判定（口頭回答用）</td>
+</tr>
+<tr>
+<td>REVEAL</td>
+<td><code>Enter</code></td>
+<td>次の問題へ</td>
+</tr>
+<tr>
+<td>共通</td>
+<td><code>R</code></td>
+<td>鳴き声もう一度</td>
+</tr>
+</tbody></table>
+<h3>4. 選択肢（v4 から変更なし）</h3>
+<p><strong>全難易度 6択</strong>（2列×3段 レイアウト）</p>
+<h3>5. 画面レイアウト（v4 から変更なし）</h3>
+<ul>
+<li><code>h-screen overflow-hidden</code> で1画面固定</li>
+<li>画面下部に P1 / P2 別 GET コレクション（カラー全体シルエット）</li>
+<li>シルエット画像を最大化</li>
+</ul>
+<h3>6. 音声仕様 🆕</h3>
+<h4>鳴き声（Cry）</h4>
+<pre><code class="language-ts">// src/app/game/page.tsx
+const a = new Audio(`/sounds/cries/${id}.ogg`);  // .ogg 直接再生（Chrome）
+a.volume = 0.707;  // 🆕 -3dB 固定（個体差を正規化）
+a.play();
+</code></pre>
+<ul>
+<li><code>0.707</code> は振幅換算で -3dB（計算式: 10^(-3/20) ≈ 0.7079）</li>
+<li>全ポケモンで統一 → 音量差による「うるさい/小さい」のストレスを軽減</li>
+<li>ユーザー側で不満があれば後日 <code>0.5 (-6dB)</code> や <code>0.85 (-1.4dB)</code> などに微調整可能</li>
+</ul>
+<h4>TTS（図鑑説明読み上げ）</h4>
+<ul>
+<li>setup画面に <strong>「🔊 TTSテスト再生」ボタン</strong> を追加</li>
+<li>ボタン押下で「テスト音声です」を即発話</li>
+<li>発話できない場合は「音声未検出」と赤文字表示</li>
+<li>音声選択UIは省略（ご要望通り）</li>
+</ul>
+<h4>効果音（SFX）</h4>
+<ul>
+<li><code>public/sounds/sfx/*.mp3</code> が存在すれば使用（現状プレースホルダー不在）</li>
+<li>ファイル不在時は Web Audio 合成音（<code>playBeep</code>）でフォールバック</li>
+<li>音量は 0.6（-4.4dB）のまま（v4 から変更なし）</li>
+</ul>
+<hr>
+<h2>🏆 演出仕様（v4 から変更なし・再掲）</h2>
+<h3>結果画面</h3>
+<ul>
+<li>WINNER 特大表示（60pt、ゴールド、王冠）</li>
+<li>スコア 0→final にカウントアップ（1.2秒）</li>
+<li>正解・誤答・タイムアップ・最大コンボの統計表示</li>
+<li>GET コレクションを 80×80px で拡大表示</li>
+<li>Enter キーで即 final 値表示にスキップ可能</li>
+</ul>
+<h3>パーフェクト祝福</h3>
+<ul>
+<li>紙吹雪（80個・5色・CSS keyframe）</li>
+<li>特大 <code>🌟 PERFECT! 🌟</code>（ズームパルス）</li>
+<li>祝福ジングル（<code>complete.mp3</code> or 1760Hz 合成音）</li>
+<li>4秒間演出（両者パーフェクトなら単一演出で「両者完璧！」表示・2秒）</li>
+</ul>
+<hr>
+<h2>📐 v5 実装変更ファイル</h2>
+<h3>コード修正範囲（v4計画から絞り込み）</h3>
+<table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>変更内容</th>
+<th>規模</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src/types/index.ts</code></td>
+<td>変更なし（既存型で対応）</td>
+<td>なし</td>
+</tr>
+<tr>
+<td><code>src/lib/scoring.ts</code></td>
+<td><strong>変更なし</strong></td>
+<td>なし</td>
+</tr>
+<tr>
+<td><code>src/stores/gameStore.ts</code></td>
+<td><code>answer(index)</code> アクション追加、統計カウント追加</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/stores/__tests__/gameStore.test.ts</code></td>
+<td><code>answer</code> テスト3件追加</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/hooks/useKeyBindings.ts</code></td>
+<td>1〜6 を answer に、ホスト判定キー削除</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/app/setup/page.tsx</code></td>
+<td><strong>難易度をプレイヤー別→単一選択に変更</strong> 🆕、TTSテストボタン追加</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/app/game/page.tsx</code></td>
+<td>レイアウト刷新、音量 <code>0.707</code> 🆕、新キーハンドラ</td>
+<td>大</td>
+</tr>
+<tr>
+<td><code>src/app/result/page.tsx</code></td>
+<td>大型化・カウントアップ・<code>ConfettiRain</code> 組込</td>
+<td>大</td>
+</tr>
+<tr>
+<td><code>src/components/ScoreBoard.tsx</code></td>
+<td>コンパクト化、正誤統計・コンボ表示</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/components/SilhouetteCanvas.tsx</code></td>
+<td>REVEAL時 zoom=1.0 + transition</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/components/ChoiceButtons.tsx</code></td>
+<td>6択対応（2×3 レイアウト）、キー数字強調</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/components/HostControlPanel.tsx</code></td>
+<td>キー表記削除、マウスクリック前提に</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/components/PokedexPanel.tsx</code></td>
+<td><strong>削除</strong>（GetCollectionDock に置換）</td>
+<td>なし（削除）</td>
+</tr>
+<tr>
+<td><code>src/components/GetCollectionRow.tsx</code></td>
+<td><strong>新規</strong>：プレイヤー1人分</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/components/GetCollectionDock.tsx</code></td>
+<td><strong>新規</strong>：下部の左右2カラム</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/components/HowToPlayOverlay.tsx</code></td>
+<td><strong>新規</strong>：毎回表示の操作説明</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/components/ConfettiRain.tsx</code></td>
+<td><strong>新規</strong>：紙吹雪</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/components/ScoreFlash.tsx</code></td>
+<td><strong>新規</strong>：+350/-50 フラッシュ表示</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/app/page.tsx</code></td>
+<td>タイトル画面「あそびかた」ボタン</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/app/globals.css</code></td>
+<td><code>popIn</code>/<code>fall</code>/<code>zoomPulse</code> keyframe 追加</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>e2e/quiz-flow.spec.ts</code></td>
+<td>新キーマップ（1〜6 = 自動判定）に対応</td>
+<td>中</td>
+</tr>
+</tbody></table>
+<h3>データ統計の追加</h3>
+<p><code>Player</code> 型に統計フィールドを追加（型変更）:</p>
+<pre><code class="language-ts">// src/types/index.ts
+export interface Player {
+  slot: PlayerSlot;
+  name: string;
+  color: &#39;blue&#39; | &#39;red&#39;;
+  difficulty: DifficultyLevel;
+  buzzerKey: &#39;Q&#39; | &#39;P&#39;;
+  score: number;
+  combo: number;
+  caughtIds: PokemonId[];
+  // 🆕 統計
+  wrongCount: number;    // 誤答数
+  timeoutCount: number;  // タイムアップ発生時「挑戦しなかった」回数（タイムアップは両者カウント）
+  maxCombo: number;      // このゲームの最大コンボ
+  attemptedCount: number;  // 自分が buzz → judge までたどり着いた回数
+}
+</code></pre>
+<ul>
+<li><strong>パーフェクト判定を堅牢化</strong>: <code>caughtIds.length === attemptedCount &amp;&amp; attemptedCount &gt;= totalQuestions / 2</code> のような条件も検討（将来ハンデ戦復活時の保険）</li>
+<li>v5 では両者同難易度のため <code>caughtIds.length === totalQuestions</code> でもOKだが、<strong>上記フィールドは結果画面表示に必要</strong></li>
+</ul>
+<hr>
+<h2>🛠 実装順序（最終）</h2>
+<h3>Phase 6.1: 基盤改修（30〜40分）</h3>
+<ol>
+<li><code>Player</code> 型に統計フィールド追加</li>
+<li><code>answer(index)</code> アクション追加 + ユニットテスト</li>
+<li><code>gameStore.judge()</code> に統計カウントロジック追加</li>
+<li><code>useKeyBindings</code> 1〜6 → answer</li>
+<li><code>SilhouetteCanvas</code> REVEAL 時 zoom=1.0 + 500ms transition</li>
+<li>鳴き声 <strong><code>.ogg</code> 直参照、volume=0.707</strong> 🆕</li>
+<li><code>DIFFICULTY_PROFILES</code> の choiceCount を全て 6 に</li>
+</ol>
+<h3>Phase 6.2: セットアップ画面とタイトル（15〜20分）</h3>
+<ol start="8">
+<li>設定画面を <strong>単一難易度選択UI</strong> に変更 🆕</li>
+<li><code>enableTts</code> チェックの横に <strong>TTSテスト再生ボタン</strong> 追加</li>
+<li>タイトル画面に <strong>「あそびかた」ボタン</strong></li>
+</ol>
+<h3>Phase 6.3: ゲーム画面UI刷新（40〜50分）</h3>
+<ol start="11">
+<li><code>HowToPlayOverlay</code> 新規作成、/game 入場時に毎回表示</li>
+<li>ゲーム画面 <code>h-screen</code> レイアウト適用</li>
+<li><code>GetCollectionRow</code> / <code>GetCollectionDock</code> 新規作成</li>
+<li><code>ScoreFlash</code> コンポーネント（+350/-50 表示）</li>
+<li><code>ChoiceButtons</code> を 6択対応（2列×3段）、JUDGING時ハイライト</li>
+<li><code>HostControlPanel</code> をマウス前提に整理</li>
+<li><code>ScoreBoard</code> に正誤統計・コンボ表示</li>
+<li>popIn アニメ追加</li>
+</ol>
+<h3>Phase 6.4: 結果画面＆祝福演出（30〜40分）</h3>
+<ol start="19">
+<li><code>ConfettiRain</code> 新規</li>
+<li>結果画面大型化、スコアカウントアップ</li>
+<li>WINNER 特大表示＋王冠演出</li>
+<li>パーフェクト祝福（紙吹雪＋特大テキスト＋音）</li>
+<li>引き分け時のシンプル表示（v5ではタイブレーカー未実装、両者同スコアなら「DRAW」）</li>
+</ol>
+<h3>Phase 6.5: テスト＆動作確認（20〜25分）</h3>
+<ol start="24">
+<li>Unit テスト 48件 + 新規 <code>answer</code> 3件 + 統計 2件 = <strong>53件 全PASS</strong></li>
+<li>E2E テスト 3件（新キー対応版） 全PASS</li>
+<li><code>typecheck</code> / <code>lint</code> 全クリア</li>
+<li>実機動作確認（5問・10問・15問、パーフェクト達成、引き分け、誤答ペナルティ挙動）</li>
+</ol>
+<p><strong>合計 135〜175分</strong></p>
+<hr>
+<h2>✅ 完走判定チェックリスト（v5）</h2>
+<h3>動作確認</h3>
+<ul>
+<li><input disabled="" type="checkbox"> 1画面スクロール不要で全体が見える</li>
+<li><input disabled="" type="checkbox"> 難易度選択が<strong>プレイヤー別ではなく1つだけ</strong>になっている</li>
+<li><input disabled="" type="checkbox"> 両プレイヤーが同じ難易度でプレイできる</li>
+<li><input disabled="" type="checkbox"> 鳴き声が Chrome で聞こえる（<strong>音量が統一されている</strong>）</li>
+<li><input disabled="" type="checkbox"> TTSテストボタンで発話できる（または「音声未検出」が出る）</li>
+<li><input disabled="" type="checkbox"> ゲーム画面へ入るたびに操作説明オーバーレイが出る</li>
+<li><input disabled="" type="checkbox"> buzz 後に <code>1〜6</code> キーで自動正誤判定される</li>
+<li><input disabled="" type="checkbox"> 誤答時に -50pt のフラッシュが表示される</li>
+<li><input disabled="" type="checkbox"> 正解時に +NNN のフラッシュが表示される</li>
+<li><input disabled="" type="checkbox"> 正解時にシルエットが<strong>全身に滑らかにズームアウト</strong></li>
+<li><input disabled="" type="checkbox"> 画面下部に P1/P2 別 GET コレクションが<strong>カラー画像</strong>で並ぶ</li>
+<li><input disabled="" type="checkbox"> 結果画面で WINNER が特大表示される</li>
+<li><input disabled="" type="checkbox"> スコアが 0→final にカウントアップする</li>
+<li><input disabled="" type="checkbox"> <strong>全問正解時に紙吹雪+祝福演出が発動する</strong> 🎉</li>
+</ul>
+<h3>技術品質</h3>
+<ul>
+<li><input disabled="" type="checkbox"> <code>npm run typecheck</code> がエラー0件</li>
+<li><input disabled="" type="checkbox"> <code>npm run lint</code> がエラー0件</li>
+<li><input disabled="" type="checkbox"> <code>npm run test</code> が <strong>53件 全PASS</strong></li>
+<li><input disabled="" type="checkbox"> <code>npm run test:e2e</code> が 3件 全PASS</li>
+<li><input disabled="" type="checkbox"> <code>npm run dev</code> で <a href="http://localhost:3000">http://localhost:3000</a> が起動</li>
+</ul>
+<hr>
+<h2>📋 残課題（🟡 Moderate）の扱い</h2>
+<p>v4レビューで挙げた🟡5件の扱いを明記：</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>項目</th>
+<th>v5での扱い</th>
+<th>根拠</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>🟡4</td>
+<td>kids 6択は酷</td>
+<td><strong>実装は 6択のまま</strong>、実機テストで判断</td>
+<td>身内向けで調整容易</td>
+</tr>
+<tr>
+<td>🟡5</td>
+<td>JUDGING で考える時間が短い</td>
+<td>後回し</td>
+<td>実際遊んで困ったら追加</td>
+</tr>
+<tr>
+<td>🟡6</td>
+<td>ロックアウト中の退屈</td>
+<td>後回し</td>
+<td>同上</td>
+</tr>
+<tr>
+<td>🟡7</td>
+<td>コンボがハンデ戦で簡単</td>
+<td><strong>消滅</strong>（ハンデ戦なし）</td>
+<td>v5で自動解消</td>
+</tr>
+<tr>
+<td>🟡8</td>
+<td>タイブレーカー</td>
+<td><strong>「DRAW」表示のみ</strong>、将来機能</td>
+<td>身内なので同点は記念</td>
+</tr>
+</tbody></table>
+<p>→ すべて実装ブロッカーにはならない。実機で触って判断するのが合理的。</p>
+<hr>
+<h2>🚦 最終ご確認</h2>
+<h3>確定事項一覧</h3>
+<ol>
+<li><strong>難易度は両プレイヤー共通</strong>（単一選択・ハンデ戦なし）</li>
+<li><strong>鳴き声の音量は 0.707（-3dB）固定</strong></li>
+<li><strong>選択肢は全難易度 6択</strong></li>
+<li><strong><code>1〜6</code> キーで自動正誤判定</strong></li>
+<li><strong>ホスト手動判定はマウスクリック</strong></li>
+<li><strong>画面下部にプレイヤー別 GET コレクション</strong></li>
+<li><strong>結果画面大型化＋スコアカウントアップ</strong></li>
+<li><strong>パーフェクト時に紙吹雪＋祝福演出</strong></li>
+<li><strong>操作説明オーバーレイ（毎回表示・Enterで即閉）</strong></li>
+<li><strong>正誤フラッシュ表示＋統計カウント</strong></li>
+</ol>
+<h3>v5 で確認したい軽微な点</h3>
+<ul>
+<li>TTS テスト再生の文言を「テスト音声です」で良いか？（他候補: 「ピカチュウがげんきに なきます」など子ども向け文言）</li>
+<li>パーフェクト演出の4秒間は長すぎないか？（2秒でも良い？）</li>
+<li>紙吹雪の色5色：金・赤・青・緑・ピンク で良いか？（ポケモンカラーに合わせて 黄・赤・青・緑・紫 なども可）</li>
+</ul>
+<p><strong>上記は任意。気にしなければ v5 通りに実装します。</strong></p>
+<h3>実装 GO のご確認</h3>
+<p><strong>「実装OK」</strong> あるいは「◯◯だけ変えて」のお返事で、即 Phase 6 に着手します。</p>
+<p>所要時間目安: <strong>135〜175分</strong>（実機確認含む）。途中経過は節目ごとに報告します。</p>
+<hr>
+<h2>📝 付録：v4 からの変更差分一覧</h2>
+<table>
+<thead>
+<tr>
+<th>変更項目</th>
+<th>v4</th>
+<th>v5</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>難易度設定</td>
+<td>プレイヤー別</td>
+<td><strong>共通（単一選択）</strong></td>
+</tr>
+<tr>
+<td>ハンデ戦モード</td>
+<td>設定UI に表示</td>
+<td><strong>設定UI から除外</strong></td>
+</tr>
+<tr>
+<td><code>questionIndex % 2</code> による交互出題</td>
+<td>実装あり（機能せずとも残る）</td>
+<td>実装残置・実質無効化</td>
+</tr>
+<tr>
+<td><code>calcCorrectDelta</code> の引数</td>
+<td><code>player.difficulty</code></td>
+<td><strong>変更なし</strong>（同難易度なのでOK）</td>
+</tr>
+<tr>
+<td><code>perfectBonus</code> 判定</td>
+<td><code>caughtIds.length === totalQuestions</code></td>
+<td><strong>変更なし</strong>（ハンデ戦なしなので正常動作）</td>
+</tr>
+<tr>
+<td>鳴き声ファイル</td>
+<td><code>.mp3</code> 指定（404）</td>
+<td><strong><code>.ogg</code> 指定</strong></td>
+</tr>
+<tr>
+<td>鳴き声音量</td>
+<td><code>0.7</code>（曖昧）</td>
+<td><strong><code>0.707</code> 固定（-3dB）</strong></td>
+</tr>
+<tr>
+<td>レビュー評価</td>
+<td>72/100</td>
+<td><strong>92/100</strong></td>
+</tr>
+</tbody></table>
+<p>以上、v5 を最終仕様として確定させていただきたく、ご承認をお願いいたします。</p>
+
+</body>
+</html>

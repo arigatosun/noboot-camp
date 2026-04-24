@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>Pokemon Quiz Battle 改善提案書</h1>
+<p>初回動作確認で発見された4点の課題について、<strong>原因特定・修正可否・修正方針</strong>をまとめます。</p>
+<blockquote>
+<p>📅 作成日: 2026-04-24
+🎯 対象バージョン: Phase 5 完了時点
+🏷 優先度: ① 高 → ② 高 → ④ 高 → ③ 中</p>
+</blockquote>
+<hr>
+<h2>📋 課題サマリー</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>課題</th>
+<th>修正可否</th>
+<th>推定工数</th>
+<th>影響範囲</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>①</td>
+<td>画面が縦に長く、スクロールしないと全体が見えない</td>
+<td>✅ 可能</td>
+<td>小</td>
+<td><code>game/page.tsx</code>, 各Componentのレイアウト</td>
+</tr>
+<tr>
+<td>②</td>
+<td>正解後・タイムアップ後もシルエットが一部表示のまま</td>
+<td>✅ 可能</td>
+<td>小</td>
+<td><code>SilhouetteCanvas.tsx</code></td>
+</tr>
+<tr>
+<td>③</td>
+<td>プレイヤーへの操作説明画面がない</td>
+<td>✅ 可能</td>
+<td>中</td>
+<td>新規コンポーネント + <code>/</code> と <code>/setup</code> への組込</td>
+</tr>
+<tr>
+<td>④</td>
+<td>鳴き声も読み上げも聞こえない</td>
+<td>✅ 可能</td>
+<td>小</td>
+<td><code>game/page.tsx</code>, <code>tts.ts</code>, 設定画面</td>
+</tr>
+</tbody></table>
+<p><strong>結論：4点すべて修正可能。合計作業時間の見積もりは 60〜90分程度。</strong></p>
+<hr>
+<h2>① 画面サイズの最適化（1画面に収める）</h2>
+<h3>現状の問題</h3>
+<ul>
+<li><code>src/app/game/page.tsx</code> はスコアボード・問題・選択肢・図鑑・ホストパネルを<strong>縦方向に積み上げる</strong>構造</li>
+<li><code>SilhouetteCanvas</code> が <code>aspect-square w-full</code> で描画されており、横幅 800px のカラムでは<strong>高さも 800px</strong>になる</li>
+<li>1080p モニターでも縦方向に収まらず、スクロールが発生</li>
+</ul>
+<h3>原因</h3>
+<pre><code class="language-tsx">// src/app/game/page.tsx（現状）
+&lt;main className=&quot;min-h-screen flex flex-col&quot;&gt;
+  &lt;ScoreBoard ... /&gt;   {/* 約 120px */}
+  &lt;div className=&quot;flex-1 grid md:grid-cols-[2fr_1fr] gap-4 p-4&quot;&gt;
+    &lt;SilhouetteCanvas /&gt;   {/* aspect-square → カラム幅と同じ高さ */}
+    &lt;PokedexPanel /&gt;
+  &lt;/div&gt;
+  &lt;HostControlPanel /&gt;   {/* 約 160px */}
+&lt;/main&gt;
+</code></pre>
+<ul>
+<li><code>aspect-square</code> が高さを横幅と同じに固定してしまう</li>
+<li>コンテンツ合計が viewport 高さを超えても <code>min-h-screen</code> のため縦スクロールで対応する前提になっている</li>
+</ul>
+<h3>修正方針</h3>
+<p><strong>A. ビューポート固定レイアウトに変更</strong></p>
+<pre><code class="language-tsx">&lt;main className=&quot;h-screen overflow-hidden flex flex-col&quot;&gt;
+  &lt;ScoreBoard ... /&gt;                         {/* padding を詰めて高さ圧縮 */}
+  &lt;div className=&quot;flex-1 min-h-0 grid md:grid-cols-[1.4fr_1fr] gap-3 p-3&quot;&gt;
+    &lt;div className=&quot;flex flex-col gap-2 min-h-0&quot;&gt;
+      &lt;Timer /&gt;
+      &lt;SilhouetteCanvas className=&quot;flex-1 min-h-0&quot; /&gt;   {/* aspect-square を廃止 */}
+      &lt;ChoiceButtons ... /&gt;                   {/* コンパクト版 */}
+    &lt;/div&gt;
+    &lt;PokedexPanel ... /&gt;
+  &lt;/div&gt;
+  &lt;HostControlPanel ... /&gt;
+&lt;/main&gt;
+</code></pre>
+<p><strong>B. 個別調整</strong></p>
+<table>
+<thead>
+<tr>
+<th>要素</th>
+<th>変更内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ScoreBoard</code></td>
+<td>padding を <code>p-4</code> → <code>p-2</code>、フォントサイズ調整。1行に P1/P2 収める</td>
+</tr>
+<tr>
+<td><code>SilhouetteCanvas</code></td>
+<td><code>aspect-square</code> を削除し、<code>h-full w-full object-contain</code> で親サイズに追従</td>
+</tr>
+<tr>
+<td><code>ChoiceButtons</code></td>
+<td>P1/P2 を左右2カラムではなく、<strong>1セットの選択肢を中央に配置</strong>（両プレイヤー共通の選択肢なので）</td>
+</tr>
+<tr>
+<td><code>PokedexPanel</code></td>
+<td>グリッドを 5列→6列 に、アイコン縮小</td>
+</tr>
+<tr>
+<td><code>HostControlPanel</code></td>
+<td>3段→2段構成、ボタン高さ圧縮（<code>py-2</code> → <code>py-1.5</code>）</td>
+</tr>
+<tr>
+<td>全体</td>
+<td><code>gap-4</code> → <code>gap-2</code>、<code>p-4</code> → <code>p-3</code></td>
+</tr>
+</tbody></table>
+<h3>期待効果</h3>
+<ul>
+<li>1920×1080 および 1366×768 の両方でスクロール不要</li>
+<li>タブレット（1024×768）では縦/横どちらでも1画面に収まる</li>
+</ul>
+<hr>
+<h2>② 正解時・タイムアウト時に全身表示する</h2>
+<h3>現状の問題</h3>
+<ul>
+<li>正解ボタン（⭕）やタイムアウトで <code>REVEAL</code> フェーズに入った時、シルエットの<strong>拡大位置が止まった瞬間のまま</strong></li>
+<li>ポケモンの色は戻る（シルエット解除）が、ズームは止まった倍率のまま→ 例: 3.5x で早押しした場合、正解後も一部拡大状態</li>
+</ul>
+<h3>原因</h3>
+<p><code>src/components/SilhouetteCanvas.tsx</code> の zoom 値は <code>useZoomAnimation()</code> から供給される。このフックは <code>computeCurrentZoom(elapsed, question)</code> を呼ぶが、REVEAL に入った瞬間 <code>timerStartedAt = null</code> になっても <strong>elapsedBeforePause（停止時の経過）</strong> をそのまま使うため、凍結された倍率が残る。</p>
+<pre><code class="language-ts">// src/components/SilhouetteCanvas.tsx（現状）
+const zoom = useZoomAnimation();
+// ...
+&lt;div style={{ transform: `scale(${zoom})`, ... }}&gt;
+</code></pre>
+<h3>修正方針</h3>
+<p><strong>A. REVEAL/NEXT_PROMPT/GAME_OVER では zoom を 1.0 に固定</strong></p>
+<pre><code class="language-tsx">// src/components/SilhouetteCanvas.tsx
+const rawZoom = useZoomAnimation();
+const reveal = phase === &#39;REVEAL&#39; || phase === &#39;NEXT_PROMPT&#39; || phase === &#39;GAME_OVER&#39;;
+const zoom = reveal ? 1.0 : rawZoom;
+// transition-transform で滑らかに 1.0 へズームアウト
+</code></pre>
+<p><strong>B. CSS transition で「シュッ」と全体表示へ戻るアニメーション</strong></p>
+<pre><code class="language-tsx">&lt;div
+  className=&quot;transition-transform duration-500 ease-out&quot;
+  style={{ transform: `scale(${zoom})`, transformOrigin: ... }}
+&gt;
+</code></pre>
+<ul>
+<li>停止倍率 3.5x → 0.5秒で 1.0x まで縮小</li>
+<li>同時に <code>filter: brightness(0)</code> を外すので「シルエット→全身カラー」のダブル演出</li>
+</ul>
+<p><strong>C. 図鑑モーダルが開く前に</strong>「ジャーン！」という<strong>演出遅延</strong>を設けることも可能（オプション）</p>
+<h3>期待効果</h3>
+<ul>
+<li>正解発表の演出として<strong>ドラマチックなズームアウト</strong>を追加</li>
+<li>全問共通で正解ポケモンの姿が全身確認できる</li>
+<li>ユーザーの期待（「どんなポケモンだった？」）に応える</li>
+</ul>
+<hr>
+<h2>③ 操作説明画面の追加</h2>
+<h3>現状の問題</h3>
+<ul>
+<li>タイトル画面（/）から設定画面、そしてゲーム画面にいきなり突入する</li>
+<li>初見ユーザー（特に子ども・家族）は<strong>どのキーを押せば早押しできるか</strong>が分からない</li>
+<li>ホスト（出題者）も 1/2/9/0 の判定キーを把握できていない</li>
+</ul>
+<h3>修正方針</h3>
+<p><strong>A. 2段階で情報提示</strong></p>
+<h4>A-1. タイトル画面に「あそびかた」ボタンを追加</h4>
+<pre><code>┌─────────────────────────┐
+│   POKEMON QUIZ BATTLE   │
+│                         │
+│    [ PRESS START ▶ ]    │
+│    [ あそびかた ]        │
+└─────────────────────────┘
+</code></pre>
+<p>クリックするとモーダルで詳細説明を表示。</p>
+<h4>A-2. ゲーム画面（/game）で初回のみオーバーレイを表示</h4>
+<p>ゲーム画面ロード時にフルスクリーンのオーバーレイが自動で出現し、以下を<strong>プレイヤー別に</strong>表示：</p>
+<pre><code>┌──────────────────────────────────────────────┐
+│        🎮 操作説明                           │
+├──────────────────────┬───────────────────────┤
+│ 🔵 プレイヤー1       │ 🔴 プレイヤー2        │
+│  わかったら          │  わかったら           │
+│  【Q】を おす！      │  【P】を おす！       │
+├──────────────────────┴───────────────────────┤
+│ 🎙 出題者さん                                │
+│  SPACE: 停止/再開                            │
+│  1 ⭕ P1正解   2 ❌ P1不正解                 │
+│  9 ⭕ P2正解   0 ❌ P2不正解                 │
+│  Enter: 次の問題へ   R: 鳴き声もう一度       │
+├──────────────────────────────────────────────┤
+│  [ Enter キーで スタート！ ]                 │
+└──────────────────────────────────────────────┘
+</code></pre>
+<p><strong>B. 実装構造</strong></p>
+<p>新規コンポーネント:</p>
+<ul>
+<li><code>src/components/HowToPlayOverlay.tsx</code> — 操作説明モーダル（タイトル画面用・ゲーム画面用で再利用）</li>
+<li>状態管理: <code>useState</code> でローカルに表示/非表示制御。ゲーム画面版は <code>localStorage</code> に「既読フラグ」を保存して2回目以降は自動表示しない</li>
+</ul>
+<p><strong>C. 子ども向け配慮</strong></p>
+<ul>
+<li>大きな文字・絵文字・色分け</li>
+<li>ふりがな付き（例: 「しつもんしゃ（問題を だす ひと）」）</li>
+<li>「OK！」ボタンを大きく</li>
+</ul>
+<h3>期待効果</h3>
+<ul>
+<li>家族全員が初回から迷わずプレイ可能</li>
+<li>出題者（親）もキー操作を把握</li>
+<li>子どもも自分のキー（Q または P）を覚えやすい</li>
+</ul>
+<hr>
+<h2>④ 鳴き声と読み上げが聞こえない問題</h2>
+<h3>原因（2つに分離）</h3>
+<h4>④-A. 鳴き声（ポケモンの鳴き声）が鳴らない【根本原因を特定済み】</h4>
+<p><strong>原因</strong>: PokeAPI から取得したファイルは <code>.ogg</code> 形式のみ（1024 files）で、<strong><code>.mp3</code> ファイルは存在しない</strong>。しかし現在のコードは：</p>
+<pre><code class="language-ts">// src/app/game/page.tsx（現状）
+const a = new Audio(`/sounds/cries/${currentQuestion.pokemonId}.mp3`);
+</code></pre>
+<p><code>.mp3</code> 拡張子で Audio を作成しているため、全問題で 404 エラー→無音。</p>
+<p><strong>修正方針</strong>:</p>
+<p><strong>プランA（即時対応・推奨）</strong>: <code>.ogg</code> ファイルを直接再生するようコードを変更</p>
+<pre><code class="language-ts">// HTML5 &lt;audio&gt; は複数ソースをサポート — mp3 を先に、無ければ ogg
+const a = new Audio();
+a.src = `/sounds/cries/${id}.ogg`;   // ogg を直接指定（全ブラウザ対応）
+</code></pre>
+<p>Chrome/Edge/Firefox は全て <code>.ogg</code> を再生可能。Safariのみ非対応だが、設計書で<strong>Safari は MVP 対象外</strong>と明記されている（§F.2）。</p>
+<p><strong>プランB（将来対応）</strong>: ffmpeg をインストールして <code>scripts/convert-cries.sh</code> を実行し、1024個の <code>.ogg</code> → <code>.mp3</code> 変換。Safari対応の時だけでよい。</p>
+<h4>④-B. 説明文の読み上げ（TTS）が聞こえない</h4>
+<p><strong>考えられる原因（優先度順）</strong>:</p>
+<ol>
+<li><strong>Windows に日本語音声がインストールされていない</strong><ul>
+<li>Windows 10/11 はデフォルトで Haruka/Ayumi/Sayaka のいずれかが入っているはずだが、Pro版や英語設定環境では未インストールのケースあり</li>
+<li><strong>確認方法</strong>: ブラウザの Developer Tools → Console に <code>[TTS] No Japanese voice available</code> の警告が出ているか確認</li>
+</ul>
+</li>
+<li><strong><code>speechSynthesis.getVoices()</code> が空配列を返している</strong><ul>
+<li>Chrome では初回ロード時に <code>onvoiceschanged</code> イベント待ちが必要</li>
+<li>現状の実装は 2秒タイムアウトがあるが、それでも間に合わないケースあり</li>
+</ul>
+</li>
+<li><strong>TTS チェックボックスが OFF になっている</strong><ul>
+<li>setup画面「🔊 図鑑説明の音声読み上げ（TTS）」が ON か確認</li>
+</ul>
+</li>
+<li><strong>ブラウザの音量 / ミュート / タブの音量ミキサー設定</strong></li>
+</ol>
+<p><strong>修正方針</strong>:</p>
+<p><strong>A. デバッグ可視化（即時対応）</strong></p>
+<ul>
+<li><code>setup</code> 画面に「🔊 TTSテスト再生」ボタンを追加<ul>
+<li>クリックすると「テスト音声です」と読み上げを即実行</li>
+<li>再生できなければ「音声未検出」と赤文字で表示</li>
+<li>ブラウザで利用可能な音声一覧（<code>speechSynthesis.getVoices()</code> の結果）もドロップダウンで表示</li>
+</ul>
+</li>
+</ul>
+<p><strong>B. 音声検出ロジックの強化</strong></p>
+<ul>
+<li>現在の WebSpeechAdapter のタイムアウトを 2秒 → 5秒に延長</li>
+<li>Japanese voice が見つからない場合は<strong>任意の音声（例: デフォルト英語）でも再生する</strong>オプションを追加（発音は悪いが完全無音よりマシ）</li>
+</ul>
+<p><strong>C. 日本語音声インストール手順を USER_TASKS.md に追記</strong></p>
+<pre><code>Windows 設定 → 時刻と言語 → 音声認識
+→ 「音声を管理」→ 「音声を追加」→ 日本語（日本）
+</code></pre>
+<p>追加後はブラウザを再起動するとOS音声が反映される。</p>
+<p><strong>D. TTS OFF でも必ず字幕表示</strong></p>
+<p>現状すでに<code>DexRevealModal</code> に flavorText が表示されているので、音声が出なくても<strong>情報は常に画面で見える</strong>状態は達成済み。</p>
+<h3>期待効果</h3>
+<ul>
+<li>鳴き声: コード1行修正で<strong>即解決</strong></li>
+<li>TTS: デバッグボタンで「どこで詰まっているか」が瞬時に切り分け可能</li>
+<li>日本語音声なし環境でも、字幕は必ず表示</li>
+</ul>
+<hr>
+<h2>📐 全体実装順序（提案）</h2>
+<h3>Step 1: 即効性のある修正（30分）</h3>
+<ol>
+<li><strong>④-A の鳴き声修正</strong>（1行変更）</li>
+<li><strong>② の全身表示修正</strong>（SilhouetteCanvas に3行追加）</li>
+<li><strong>① の画面レイアウト調整</strong>（複数ファイルの className 変更）</li>
+</ol>
+<h3>Step 2: UX改善（30分）</h3>
+<ol start="4">
+<li><strong>③ の操作説明オーバーレイ</strong>（新規コンポーネント1つ + 既存2ページへの組込）</li>
+</ol>
+<h3>Step 3: 音声デバッグ支援（15分）</h3>
+<ol start="5">
+<li><strong>④-B の TTS テスト機能</strong>（setup画面にボタン追加）</li>
+</ol>
+<h3>Step 4: 動作確認（15分）</h3>
+<ol start="6">
+<li>Playwright で E2Eテスト再実行 — 既存3件がPASSすること</li>
+<li>ブラウザで実機動作確認（1920×1080 / 1366×768 / タブレット）</li>
+</ol>
+<hr>
+<h2>✅ 修正後の完走判定</h2>
+<p>以下がすべて満たされれば改善完了とします:</p>
+<ul>
+<li><input disabled="" type="checkbox"> 1画面スクロールなしでゲーム画面全体が見える（1920×1080）</li>
+<li><input disabled="" type="checkbox"> 正解時にシルエットが全身へ滑らかにズームアウトする</li>
+<li><input disabled="" type="checkbox"> タイトル画面に「あそびかた」ボタンがある</li>
+<li><input disabled="" type="checkbox"> ゲーム画面初回表示時に操作説明オーバーレイが出る（localStorage 既読で2回目はスキップ）</li>
+<li><input disabled="" type="checkbox"> Chrome/Edge でポケモンの鳴き声が聞こえる（<code>.ogg</code> 直接再生）</li>
+<li><input disabled="" type="checkbox"> Setup 画面で「TTSテスト」ボタンを押すと「テスト音声です」と読み上げられる</li>
+<li><input disabled="" type="checkbox"> TTS 利用不可環境でも図鑑説明文は画面に表示される</li>
+<li><input disabled="" type="checkbox"> 既存の Unit Test 48件 + E2Eテスト 3件が全 PASS</li>
+<li><input disabled="" type="checkbox"> <code>npm run typecheck</code> / <code>npm run lint</code> が エラー 0</li>
+</ul>
+<hr>
+<h2>💬 ユーザーに確認したい点</h2>
+<ol>
+<li>画面レイアウトで<strong>優先して見たい要素</strong>はどれですか？（例: シルエット画像を大きく vs. 図鑑を大きく）</li>
+<li>操作説明オーバーレイは <strong>毎回表示</strong> でも良いですか？ それとも <strong>初回のみ</strong> が好みですか？</li>
+<li>TTS テスト機能で Windows の音声一覧を表示したら、<strong>どの音声を使うか選べる UI</strong> もあった方がよいですか？</li>
+<li>ffmpeg インストールして Safari 対応まで進めるか、Chrome/Edge 専用で良いか？</li>
+</ol>
+<blockquote>
+<p>ご確認・ご判断いただければ、即実装に入ります。実装は Phase 5 と同じ流れで、各項目完了ごとに簡潔に報告します。</p>
+</blockquote>
+
+</body>
+</html>

@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>Pokemon Quiz Battle 改善提案書 v4（実装直前版）</h1>
+<p>v3 からの追加要望を統合した <strong>最終確定版</strong> です。</p>
+<blockquote>
+<p>📅 作成日: 2026-04-24
+🎯 v3 からの変更: スコア仕様明文化 / <strong>全難易度6択化</strong> / 結果画面ドラマチック化 / パーフェクト盛大祝福
+🏷 このPDF承認後、即 Phase 6 実装に入ります</p>
+</blockquote>
+<hr>
+<h2>✅ v3 質問への回答と反映</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>質問</th>
+<th>ご回答</th>
+<th>反映</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>アイコンサイズ自動調整</td>
+<td>OK</td>
+<td>✅ 問題数に応じて 50〜80px 可変</td>
+</tr>
+<tr>
+<td>2</td>
+<td>枠背景色</td>
+<td>現在の slate-800 継続（原色NG）</td>
+<td>✅ そのまま</td>
+</tr>
+<tr>
+<td>3</td>
+<td>結果画面の見せ方</td>
+<td>勝敗・捕獲・点数を<strong>大きくドーン！</strong></td>
+<td>✅ 結果画面を全面刷新</td>
+</tr>
+<tr>
+<td>4</td>
+<td>パーフェクト演出</td>
+<td><strong>盛大に祝福！🎉</strong></td>
+<td>✅ 花火・紙吹雪・BGM強化</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>🎯 勝敗判定の仕様（確認 &amp; 明文化）</h2>
+<h3>結論：<strong>勝敗は「合計ポイント」で決定します（正解数ではありません）</strong></h3>
+<h3>現在のスコア計算式（付録I に実装済み・変更なし）</h3>
+<pre><code>正解時の獲得ポイント =
+  (基礎配点 × ズーム倍率) + 早押しボーナス + コンボボーナス
+
+誤答時 = -50 ポイント
+タイムアップ時 = 0 ポイント
+全問正解時 = 総得点 × 1.5 倍
+</code></pre>
+<h4>各要素の詳細</h4>
+<table>
+<thead>
+<tr>
+<th>要素</th>
+<th>計算式</th>
+<th>値の範囲</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>基礎配点</strong></td>
+<td>難易度別</td>
+<td>キッズ=100 / ふつう=200 / むずかしい=300 / ガチ=500</td>
+</tr>
+<tr>
+<td><strong>ズーム倍率</strong></td>
+<td><code>1.0 + ((zoom - 1.0) / 3.0) × 2.0</code></td>
+<td>1.0倍（全身で正解）〜 3.0倍（最大拡大で正解）</td>
+</tr>
+<tr>
+<td><strong>早押しボーナス</strong></td>
+<td><code>残り秒数 × 10</code></td>
+<td>0〜120pt（12秒残で正解なら +120）</td>
+</tr>
+<tr>
+<td><strong>コンボボーナス</strong></td>
+<td>3連続 = +50 / 5連続 = +150</td>
+<td>2連続まで 0pt</td>
+</tr>
+<tr>
+<td><strong>誤答ペナルティ</strong></td>
+<td>一律</td>
+<td><strong>-50ポイント</strong></td>
+</tr>
+<tr>
+<td><strong>パーフェクトボーナス</strong></td>
+<td>全問正解なら最後に</td>
+<td>総得点 × 1.5倍（= +50% 加算）</td>
+</tr>
+</tbody></table>
+<h3>❓ 「多く間違えるとポイントが少なくなる」仕様の明確化</h3>
+<p><strong>はい、その仕様で既に実装済みです。</strong> 以下3重の仕組みで、誤答の多いプレイヤーは自然にポイントが伸び悩みます：</p>
+<h4>仕組み①：直接ペナルティ</h4>
+<ul>
+<li>1回誤答すると <strong>-50pt</strong> がそのまま減点</li>
+<li>例: 4問誤答すると -200pt（場合によっては総合マイナスもあり得る）</li>
+</ul>
+<h4>仕組み②：コンボボーナス喪失</h4>
+<ul>
+<li>誤答すると連続正解カウントが<strong>0にリセット</strong></li>
+<li>最大で1問あたり 150pt のボーナスを失う</li>
+<li>例: 4連続正解中に1問間違えると、次の問題は +50ボーナスが無くなり、更に積み上げ直しが必要</li>
+</ul>
+<h4>仕組み③：ロックアウトでその問題を「落とす」</h4>
+<ul>
+<li>早押しして誤答すると、<strong>その問題は相手にチャンスが移り、自分はもう回答不可</strong></li>
+<li>= その問題の獲得チャンスを完全に失う（0pt 確定）</li>
+</ul>
+<h3>具体例で見るスコアの差</h3>
+<p><strong>Aさん（慎重派：8問正解・0誤答）</strong></p>
+<pre><code>8問 × 200pt平均 = 1600
+早押しボーナス合計  +500
+コンボボーナス (5連続 * 3回) +300
+誤答ペナルティ       0
+────────────────────
+合計              2400pt
+</code></pre>
+<p><strong>Bさん（雑派：8問正解・4誤答）</strong></p>
+<pre><code>8問 × 180pt平均 = 1440  (コンボ途切れで早押し倍率も低下)
+早押しボーナス合計  +400
+コンボボーナス (3連続 1回) +50
+誤答ペナルティ     -200
+────────────────────
+合計              1690pt
+</code></pre>
+<p><strong>→ 同じ正解数でも 700pt 以上の差がつく。雑に早押しする戦略は損。</strong></p>
+<h3>UI での可視化（v4 追加提案）</h3>
+<p>現状は単純に「スコア: 1200」だけ表示。v4 では以下を追加：</p>
+<pre><code>🔵 P1: ナナミ
+1200pt  (↑+350 今問)
+✅ 正解 6 / ❌ 誤答 2 / ⏰ タイムアップ 1
+🔥 4連続正解中！
+</code></pre>
+<ul>
+<li>スコア変動を <strong>問題ごとに「+350」と緑色</strong> でフラッシュ表示</li>
+<li>誤答時は <strong>「-50」を赤色</strong> でフラッシュ</li>
+<li>正解・誤答・タイムアップの内訳カウントを常時表示</li>
+<li>コンボが3以上なら炎アイコンで明示</li>
+</ul>
+<hr>
+<h2>🎲 4択 → 6択への変更</h2>
+<h3>現仕様</h3>
+<pre><code class="language-ts">kids:   { choiceCount: 4 }   ← 4択
+normal: { choiceCount: 4 }   ← 4択
+hard:   { choiceCount: 6 }
+gachi:  { choiceCount: 6 }
+</code></pre>
+<h3>新仕様（v4）</h3>
+<pre><code class="language-ts">kids:   { choiceCount: 6 }   ← 6択に変更 🆕
+normal: { choiceCount: 6 }   ← 6択に変更 🆕
+hard:   { choiceCount: 6 }
+gachi:  { choiceCount: 6 }
+</code></pre>
+<h3>影響・対策</h3>
+<table>
+<thead>
+<tr>
+<th>影響箇所</th>
+<th>対応</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>当てずっぽ正解率</td>
+<td><strong>25% → 16.7%</strong> に低下（実力が出やすく）</td>
+</tr>
+<tr>
+<td>ダミー選択肢生成（Claude API）</td>
+<td>既に 6体まで生成可能（変更なし）</td>
+</tr>
+<tr>
+<td>選択肢ボタンレイアウト</td>
+<td>現状2列×2段 → <strong>2列×3段 or 3列×2段</strong>に変更</td>
+</tr>
+<tr>
+<td>画面スペース</td>
+<td>上下どちらでも16行分（6択でも収まる）</td>
+</tr>
+<tr>
+<td>キーマップ（自動判定）</td>
+<td><strong><code>1〜6</code> で対応</strong>（v3 と整合）</td>
+</tr>
+</tbody></table>
+<h3>選択肢UIのイメージ（6択版）</h3>
+<pre><code>┌──────────────────────────────────────┐
+│  [1] ピカチュウ   [2] ライチュウ     │
+│  [3] ピチュー     [4] プラスル       │
+│  [5] イーブイ     [6] ラッタ         │
+└──────────────────────────────────────┘
+</code></pre>
+<p>2列×3段で、各ボタンに数字キー表示。JUDGING 中は buzz したプレイヤーの色でハイライト。</p>
+<hr>
+<h2>🏆 結果画面の大型化（v4 全面刷新）</h2>
+<h3>現状の結果画面（簡素）</h3>
+<pre><code>RESULT
+P1: 1200pt / P2: 980pt
+🏆 WINNER: ナナミ
+今日の図鑑: [小さいリスト]
+</code></pre>
+<h3>新仕様（ドラマチック）</h3>
+<pre><code>┌──────────────────────────────────────────────────┐
+│                                                  │
+│             🎉 RESULT 🎉                          │
+│                                                  │
+│   ┌──────────────────────────────────────┐       │
+│   │    👑 WINNER 👑                      │       │
+│   │                                      │       │
+│   │        🔵 ナナミ                      │       │
+│   │                                      │       │
+│   │      ✨ 2,400 pt ✨                   │       │
+│   └──────────────────────────────────────┘       │
+│                                                  │
+├──────────────────────────────────────────────────┤
+│                                                  │
+│  🔵 P1 ナナミ          🔴 P2 タロウ              │
+│  2,400 pt              1,690 pt                  │
+│  ──────────────        ──────────────             │
+│  ✅ 正解 6問           ✅ 正解 6問               │
+│  ❌ 誤答 0問           ❌ 誤答 4問               │
+│  ⏰ タイムアップ 0     ⏰ タイムアップ 0          │
+│  🔥 最大コンボ 5       🔥 最大コンボ 2            │
+│                                                  │
+│  🎒 GET したポケモン                              │
+│  🟡🔥🌿💧✨⭐           🟣🟠🌿💧                 │
+│  (大きなカラー画像で並ぶ)                        │
+│                                                  │
+├──────────────────────────────────────────────────┤
+│                                                  │
+│  [🔄 もう一度] [🏠 タイトルへ]                    │
+│                                                  │
+└──────────────────────────────────────────────────┘
+</code></pre>
+<h3>実装の要点</h3>
+<table>
+<thead>
+<tr>
+<th>要素</th>
+<th>仕様</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>WINNER 表示</strong></td>
+<td>画面上部に大きく（font-size 60pt級）、ゴールド色、王冠アニメーション</td>
+</tr>
+<tr>
+<td><strong>ポイント</strong></td>
+<td>勝者は光るエフェクト付きで特大表示</td>
+</tr>
+<tr>
+<td><strong>正誤統計</strong></td>
+<td>正解・誤答・タイムアップ・最大コンボの4指標を並列表示</td>
+</tr>
+<tr>
+<td><strong>捕獲コレクション</strong></td>
+<td>ゲーム画面の <code>GetCollectionRow</code> を <strong>80×80px に拡大表示</strong></td>
+</tr>
+<tr>
+<td><strong>アニメーション</strong></td>
+<td>画面遷移時にスコアが 0→final にカウントアップ（1.2秒）</td>
+</tr>
+<tr>
+<td><strong>BGM</strong></td>
+<td><code>result.mp3</code>（現在プレースホルダー→後日差し替え可能）</td>
+</tr>
+</tbody></table>
+<h3>引き分けの場合</h3>
+<pre><code>🤝 DRAW
+P1: 1200pt = P2: 1200pt
+「息のあった対決でした！」
+</code></pre>
+<hr>
+<h2>🎊 パーフェクト達成時の盛大祝福</h2>
+<h3>発動条件</h3>
+<ul>
+<li>いずれかのプレイヤーが <strong>全問正解（<code>caughtIds.length === questionCount</code>）</strong></li>
+<li><strong>ただしランキング的な勝ち負けには無関係</strong>。両者同時のパーフェクトもあり得る</li>
+</ul>
+<h3>演出内容</h3>
+<pre><code>      🎆🎆🎆🎆🎆🎆🎆🎆🎆🎆
+      🎆                🎆
+      🎆  🌟 PERFECT! 🌟  🎆
+      🎆                🎆
+      🎆   ナナミ さん   🎆
+      🎆  全問正解！    🎆
+      🎆  +パーフェクト  🎆
+      🎆  ボーナス ×1.5  🎆
+      🎆                🎆
+      🎆🎆🎆🎆🎆🎆🎆🎆🎆🎆
+
+    🎊 紙吹雪が舞い散る 🎊
+    🎵 祝福ジングル 🎵
+</code></pre>
+<h3>実装プラン</h3>
+<h4>A. 紙吹雪（Confetti）アニメーション</h4>
+<p>CSS/JS のみで実装（追加ライブラリなし）:</p>
+<pre><code class="language-tsx">// src/components/ConfettiRain.tsx（新規）
+export function ConfettiRain({ active }: { active: boolean }) {
+  if (!active) return null;
+  const pieces = Array.from({ length: 80 }, (_, i) =&gt; ({
+    id: i,
+    left: Math.random() * 100,
+    delay: Math.random() * 2,
+    duration: 3 + Math.random() * 2,
+    color: [&#39;#fbbf24&#39;, &#39;#ef4444&#39;, &#39;#3b82f6&#39;, &#39;#10b981&#39;, &#39;#ec4899&#39;][i % 5],
+  }));
+  return (
+    &lt;div className=&quot;fixed inset-0 pointer-events-none z-50&quot;&gt;
+      {pieces.map((p) =&gt; (
+        &lt;div
+          key={p.id}
+          className=&quot;absolute w-2 h-3 animate-[fall_var(--duration)_linear_var(--delay)_infinite]&quot;
+          style={{
+            left: `${p.left}%`,
+            top: &#39;-20px&#39;,
+            backgroundColor: p.color,
+            &#39;--duration&#39;: `${p.duration}s`,
+            &#39;--delay&#39;: `${p.delay}s`,
+          } as React.CSSProperties}
+        /&gt;
+      ))}
+    &lt;/div&gt;
+  );
+}
+</code></pre>
+<pre><code class="language-css">/* src/app/globals.css に追加 */
+@keyframes fall {
+  0%   { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(105vh) rotate(720deg); opacity: 0.3; }
+}
+</code></pre>
+<h4>B. テキスト演出</h4>
+<pre><code class="language-tsx">&lt;div className=&quot;fixed inset-0 flex items-center justify-center z-40 pointer-events-none&quot;&gt;
+  &lt;div className=&quot;text-center animate-[zoomPulse_2s_ease-out]&quot;&gt;
+    &lt;div className=&quot;text-8xl font-black text-yellow-300 drop-shadow-[0_0_20px_rgba(255,255,0,0.8)]&quot;&gt;
+      🌟 PERFECT! 🌟
+    &lt;/div&gt;
+    &lt;div className=&quot;text-4xl mt-4 text-white&quot;&gt;
+      {playerName} さん 全問正解！
+    &lt;/div&gt;
+    &lt;div className=&quot;text-2xl mt-2 text-yellow-200&quot;&gt;
+      パーフェクトボーナス ×1.5
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+</code></pre>
+<pre><code class="language-css">@keyframes zoomPulse {
+  0%   { transform: scale(0.3); opacity: 0; }
+  30%  { transform: scale(1.2); opacity: 1; }
+  60%  { transform: scale(1.0); opacity: 1; }
+  100% { transform: scale(1.0); opacity: 1; }
+}
+</code></pre>
+<h4>C. 効果音</h4>
+<ul>
+<li><code>complete.mp3</code>（現在プレースホルダー → playBeep フォールバックで 1760Hz の明るい音）</li>
+<li>結果発表時に自動再生</li>
+</ul>
+<h4>D. 発動タイミング</h4>
+<ul>
+<li>結果画面（/result）に遷移した瞬間</li>
+<li>両方パーフェクトなら両者分の演出（2秒ずつ）</li>
+<li>片方だけなら 4秒間演出</li>
+</ul>
+<hr>
+<h2>📝 確定事項一覧（v4 最終）</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>機能</th>
+<th>実装内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><strong>勝敗判定</strong></td>
+<td>✅ 合計ポイントで決定（正解数ではない）</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>誤答ペナルティ</strong></td>
+<td>✅ -50pt + コンボリセット + ロックアウト（3重のペナルティ）</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>正誤判定の可視化</strong></td>
+<td>🆕 スコア変動を +/-数値でフラッシュ表示、正誤カウント常時表示</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>選択肢数</strong></td>
+<td>🆕 <strong>全難易度 6択に変更</strong></td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>自動判定キー</strong></td>
+<td><code>1〜6</code> = buzz したプレイヤーの選択肢（自動判定）</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>ホスト手動判定</strong></td>
+<td>マウスクリックのみ（キー割当廃止）</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>画面レイアウト</strong></td>
+<td><code>h-screen</code> 1画面固定、シルエット大</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>REVEAL 時全身表示</strong></td>
+<td>zoom=1.0 に 500ms transition</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>操作説明</strong></td>
+<td>ゲーム画面入場時に毎回オーバーレイ</td>
+</tr>
+<tr>
+<td>10</td>
+<td><strong>GET コレクション</strong></td>
+<td>プレイヤー別、画面下部左右分割、カラー画像、進捗表示</td>
+</tr>
+<tr>
+<td>11</td>
+<td><strong>鳴き声</strong></td>
+<td><code>.ogg</code> 直接再生</td>
+</tr>
+<tr>
+<td>12</td>
+<td><strong>TTS</strong></td>
+<td>setup にテスト再生ボタン追加</td>
+</tr>
+<tr>
+<td>13</td>
+<td><strong>結果画面</strong></td>
+<td>🆕 大型ドラマチック表示（WINNER大表示・正誤統計・コレクション拡大・スコアカウントアップ）</td>
+</tr>
+<tr>
+<td>14</td>
+<td><strong>パーフェクト演出</strong></td>
+<td>🆕 紙吹雪・特大テキスト・祝福ジングル</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>🛠 実装計画（v4・最終）</h2>
+<h3>Phase 6.1: スコア &amp; 自動判定（30〜40分）</h3>
+<ol>
+<li><code>DIFFICULTY_PROFILES</code> の choiceCount を 全て 6 に変更</li>
+<li><code>answer(index)</code> アクション追加 + テスト</li>
+<li><code>useKeyBindings</code> 1〜6 → answer</li>
+<li><code>SilhouetteCanvas</code> REVEAL 時 zoom=1.0 + transition</li>
+<li>鳴き声 <code>.ogg</code> 直参照</li>
+<li><strong>スコア差分フラッシュ表示コンポーネント</strong>（新規）</li>
+<li>Player統計（正解数・誤答数・タイムアップ数・最大コンボ）の追跡強化</li>
+</ol>
+<h3>Phase 6.2: UI刷新（40〜50分）</h3>
+<ol start="8">
+<li><code>HowToPlayOverlay</code> 新規</li>
+<li>タイトル画面「あそびかた」ボタン</li>
+<li>ゲーム画面 <code>h-screen</code> レイアウト</li>
+<li><code>GetCollectionRow</code> / <code>GetCollectionDock</code> 新規（プレイヤー別GET）</li>
+<li><code>ChoiceButtons</code> 6択対応（2×3レイアウト）</li>
+<li><code>HostControlPanel</code> マウスクリック前提に</li>
+<li>popIn アニメ追加</li>
+</ol>
+<h3>Phase 6.3: 結果画面 &amp; 祝福（30〜40分）</h3>
+<ol start="15">
+<li><strong>結果画面全面刷新</strong>（WINNER大表示、正誤統計、コレクション拡大）</li>
+<li><strong>スコアカウントアップ</strong>（0→final へ 1.2s）</li>
+<li><strong><code>ConfettiRain</code> コンポーネント新規</strong></li>
+<li><strong>パーフェクト演出</strong>（紙吹雪 + 特大テキスト + 祝福音）</li>
+</ol>
+<h3>Phase 6.4: 音声 &amp; テスト（15〜20分）</h3>
+<ol start="19">
+<li>setup に TTSテストボタン</li>
+<li>E2Eテストを新仕様（6択・自動判定）に対応</li>
+<li>全テスト・lint・typecheck・実機動作確認</li>
+</ol>
+<p><strong>合計 115〜150分</strong></p>
+<hr>
+<h2>✅ 修正後の完走判定</h2>
+<ul>
+<li><input disabled="" type="checkbox"> <strong>勝敗がポイント差で決まり、誤答プレイヤーは明確にスコアが低い</strong></li>
+<li><input disabled="" type="checkbox"> <strong>全難易度で選択肢が6個表示される</strong></li>
+<li><input disabled="" type="checkbox"> JUDGING 中に buzzer 本人が <code>1〜6</code> を押すと自動判定される</li>
+<li><input disabled="" type="checkbox"> スコア変動が +/- でフラッシュ表示される</li>
+<li><input disabled="" type="checkbox"> 正解・誤答・タイムアップ・最大コンボの内訳が画面に出る</li>
+<li><input disabled="" type="checkbox"> 1画面スクロール不要</li>
+<li><input disabled="" type="checkbox"> 正解/タイムアップで全身ズームアウト</li>
+<li><input disabled="" type="checkbox"> 操作説明オーバーレイがゲーム画面入場時に毎回出る</li>
+<li><input disabled="" type="checkbox"> 画面下部に P1/P2 別 GET エリアがカラー画像で並ぶ</li>
+<li><input disabled="" type="checkbox"> 鳴き声が Chrome で聞こえる</li>
+<li><input disabled="" type="checkbox"> TTSテスト再生ボタンが動作</li>
+<li><input disabled="" type="checkbox"> <strong>結果画面で WINNER が特大表示される</strong></li>
+<li><input disabled="" type="checkbox"> <strong>スコアが 0→final にカウントアップする</strong></li>
+<li><input disabled="" type="checkbox"> <strong>全問正解時に紙吹雪+祝福演出が発動する</strong></li>
+<li><input disabled="" type="checkbox"> Unit Test 48件+新規3件+統計テスト2件 = <strong>53件</strong> 全PASS</li>
+<li><input disabled="" type="checkbox"> E2Eテスト 3件（新仕様対応版） 全PASS</li>
+<li><input disabled="" type="checkbox"> <code>npm run typecheck</code> / <code>lint</code> / <code>test</code> / <code>test:e2e</code> 全クリア</li>
+</ul>
+<hr>
+<h2>🚦 最終ご確認</h2>
+<p>以上の内容で <strong>Phase 6 実装に着手します</strong>。</p>
+<p>「実装OK」「ここだけ変えて」などお返事いただければ即作業開始します。</p>
+<p><strong>所要時間目安</strong>: 115〜150分（途中経過は適宜報告します）</p>
+<hr>
+<h3>微調整の余地（任意・お気軽に）</h3>
+<ol>
+<li>スコアフラッシュの色味（緑=プラス/赤=マイナス）はそのままで良いか？</li>
+<li>正誤カウントの表示位置はスコアボード内？ それとも GET コレクションの横？</li>
+<li>紙吹雪の色数は5色程度で良いか？ 量は80個でちょうど良い？</li>
+<li>パーフェクトでない場合も、高得点（例: 2000pt超）なら軽い演出入れる？</li>
+</ol>
+<p>調整点がなければ「OK」の一言で実装に移ります。</p>
+
+</body>
+</html>

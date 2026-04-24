@@ -1,0 +1,248 @@
+'use client';
+
+import { useEffect, useRef, useCallback, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useGameStore, DIFFICULTY_PROFILES } from '@/stores/gameStore';
+import { useKeyBindings } from '@/hooks/useKeyBindings';
+import { useRemainingTime } from '@/hooks/useZoomAnimation';
+import { useDistractorEnrichment, useExplanation } from '@/hooks/useAIEnrichment';
+import { ScoreBoard } from '@/components/ScoreBoard';
+import { SilhouetteCanvas } from '@/components/SilhouetteCanvas';
+import { Timer } from '@/components/Timer';
+import { ChoiceButtons } from '@/components/ChoiceButtons';
+import { GetCollectionDock } from '@/components/GetCollectionDock';
+import { HostControlPanel } from '@/components/HostControlPanel';
+import { DexRevealModal } from '@/components/DexRevealModal';
+import { HowToPlayOverlay } from '@/components/HowToPlayOverlay';
+import { playSfx } from '@/lib/sfx';
+import type { PokemonMaster } from '@/types';
+
+export default function GamePage() {
+  const router = useRouter();
+  const phase = useGameStore((s) => s.phase);
+  const config = useGameStore((s) => s.config);
+  const master = useGameStore((s) => s.master);
+  const currentQuestion = useGameStore((s) => s.currentQuestion);
+  const currentBuzzer = useGameStore((s) => s.currentBuzzer);
+  const lockedOutSlot = useGameStore((s) => s.lockedOutSlot);
+
+  const {
+    loadNextQuestion, buzz, hostPause, hostResume,
+    judge, timeout, nextOrFinish, decrementCryPlays,
+  } = useGameStore.getState();
+
+  const cryAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [howToOpen, setHowToOpen] = useState(true);
+
+  // 設定未完了ならタイトルへ戻す
+  useEffect(() => {
+    if (!config) {
+      router.replace('/');
+    }
+  }, [config, router]);
+
+  // IDLE 到達で次問を自動ロード
+  useEffect(() => {
+    if (phase === 'IDLE' && config && !howToOpen) {
+      loadNextQuestion();
+    }
+  }, [phase, config, loadNextQuestion, howToOpen]);
+
+  // GAME_OVER で /result へ遷移
+  useEffect(() => {
+    if (phase === 'GAME_OVER') {
+      router.push('/result');
+    }
+  }, [phase, router]);
+
+  // PLAYING 入り時に鳴き声を再生（.ogg を直接、-3dB 正規化）
+  useEffect(() => {
+    if (phase === 'PLAYING' && currentQuestion) {
+      const a = new Audio(`/sounds/cries/${currentQuestion.pokemonId}.ogg`);
+      a.volume = 0.707;
+      cryAudioRef.current = a;
+      a.play().catch(() => { /* placeholder / user gesture issue */ });
+      return () => {
+        a.pause();
+        cryAudioRef.current = null;
+      };
+    }
+  }, [phase, currentQuestion]);
+
+  // タイムアウト監視
+  const remaining = useRemainingTime();
+  useEffect(() => {
+    if (phase === 'PLAYING' && remaining <= 0) {
+      timeout();
+    }
+  }, [phase, remaining, timeout]);
+
+  // キーバインド
+  const handlers = {
+    onBuzzP1: useCallback(() => {
+      const s = useGameStore.getState();
+      if (s.phase === 'PLAYING' && s.lockedOutSlot !== 'P1') {
+        playSfx('buzz_p1');
+        buzz('P1');
+      }
+    }, [buzz]),
+    onBuzzP2: useCallback(() => {
+      const s = useGameStore.getState();
+      if (s.phase === 'PLAYING' && s.lockedOutSlot !== 'P2') {
+        playSfx('buzz_p2');
+        buzz('P2');
+      }
+    }, [buzz]),
+    onPause: useCallback(() => {
+      const s = useGameStore.getState();
+      if (s.phase === 'PLAYING') {
+        playSfx('pause');
+        hostPause();
+      } else if (s.phase === 'PAUSED') {
+        playSfx('resume');
+        hostResume();
+      }
+    }, [hostPause, hostResume]),
+    onNext: useCallback(() => {
+      const s = useGameStore.getState();
+      if (s.phase === 'REVEAL' || s.phase === 'NEXT_PROMPT') {
+        nextOrFinish();
+      }
+    }, [nextOrFinish]),
+    onAnswerIndex: useCallback((idx: number) => {
+      const s = useGameStore.getState();
+      if (s.phase !== 'JUDGING') return;
+      const q = s.currentQuestion;
+      if (!q || idx >= q.choices.length) return;
+      const correct = idx === q.correctIndex;
+      if (correct) {
+        playSfx('correct');
+        playSfx('dex_light');
+      } else {
+        playSfx('wrong');
+      }
+      useGameStore.getState().answer(idx);
+    }, []),
+    onReplayCry: useCallback(() => {
+      const s = useGameStore.getState();
+      if (!s.currentQuestion || s.currentQuestion.cryPlays <= 0) return;
+      if (cryAudioRef.current) {
+        cryAudioRef.current.currentTime = 0;
+        cryAudioRef.current.play().catch(() => { /* ignore */ });
+      }
+      decrementCryPlays();
+    }, [decrementCryPlays]),
+    onHint: undefined,
+  };
+
+  useKeyBindings(handlers, Boolean(config) && !howToOpen);
+
+  const masterById = new Map<number, PokemonMaster>(master.map((m) => [m.id, m]));
+  const currentPokemon = currentQuestion ? masterById.get(currentQuestion.pokemonId) : undefined;
+  const choiceCount = currentQuestion
+    ? DIFFICULTY_PROFILES[currentQuestion.difficulty].choiceCount
+    : 6;
+  useDistractorEnrichment(
+    phase === 'PLAYING' ? currentPokemon : undefined,
+    choiceCount
+  );
+  const aiExplanation = useExplanation(
+    currentPokemon,
+    phase === 'REVEAL' || phase === 'NEXT_PROMPT',
+    'kids'
+  );
+
+  if (!config) {
+    return <main className="min-h-screen flex items-center justify-center">Loading...</main>;
+  }
+
+  return (
+    <main className="h-screen overflow-hidden flex flex-col">
+      <ScoreBoard players={config.players} />
+
+      <div className="flex-1 min-h-0 flex flex-col px-3 py-2 gap-2">
+        <div className="flex items-center justify-between gap-3 flex-shrink-0">
+          <div className="text-sm opacity-75">
+            問題 {((currentQuestion?.index ?? 0) + 1)} / {config.questionCount}
+          </div>
+          <Timer />
+          <div className="text-xs opacity-60">
+            🎤 残 {currentQuestion?.cryPlays ?? 0}（R）
+          </div>
+        </div>
+
+        <div className="flex-1 min-h-0 flex items-center justify-center">
+          {currentQuestion && currentPokemon ? (
+            <div className="h-full aspect-square max-h-full" style={{ maxWidth: '100%' }}>
+              <SilhouetteCanvas
+                question={currentQuestion}
+                phase={phase}
+                spriteUrl={currentPokemon.spriteUrl}
+                pokemonIdFallbackLabel={currentPokemon.nameJa.slice(0, 3)}
+              />
+            </div>
+          ) : (
+            <div className="rounded-xl border-4 border-slate-700 bg-slate-950 flex items-center justify-center text-slate-500 h-full aspect-square">
+              準備中...
+            </div>
+          )}
+        </div>
+
+        {currentQuestion && (
+          <div className="flex-shrink-0">
+            <ChoiceButtons
+              choices={currentQuestion.choices}
+              phase={phase}
+              currentBuzzer={currentBuzzer}
+              onPick={(idx) => handlers.onAnswerIndex?.(idx)}
+            />
+          </div>
+        )}
+
+        {lockedOutSlot && phase === 'PLAYING' && (
+          <div className="flex-shrink-0 text-center text-xs text-red-300 animate-pulse">
+            🔒 {lockedOutSlot} はロックアウト中 — もう一方が早押しできます
+          </div>
+        )}
+      </div>
+
+      <GetCollectionDock
+        players={config.players}
+        totalQuestions={config.questionCount}
+        masterById={masterById}
+      />
+
+      <HostControlPanel
+        hostName={config.host.name}
+        phase={phase}
+        currentBuzzer={currentBuzzer}
+        onPauseResume={handlers.onPause}
+        onNext={handlers.onNext}
+        onManualJudge={(slot, correct) => {
+          const s = useGameStore.getState();
+          if (s.phase !== 'JUDGING' || s.currentBuzzer !== slot) return;
+          if (correct) {
+            playSfx('correct');
+            playSfx('dex_light');
+          } else {
+            playSfx('wrong');
+          }
+          judge(slot, correct);
+        }}
+        onReplayCry={handlers.onReplayCry}
+      />
+
+      {(phase === 'REVEAL' || phase === 'NEXT_PROMPT') && currentPokemon && (
+        <DexRevealModal
+          pokemon={currentPokemon}
+          ttsEnabled={config.enableTts}
+          ttsRate={config.ttsRate}
+          explanation={aiExplanation}
+          onNext={handlers.onNext}
+        />
+      )}
+
+      <HowToPlayOverlay open={howToOpen} onClose={() => setHowToOpen(false)} />
+    </main>
+  );
+}
