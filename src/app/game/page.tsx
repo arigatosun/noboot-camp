@@ -209,11 +209,11 @@ export default function GamePage() {
           )}
         </div>
 
-        {/* v8: JUDGING 中の 5秒カウントダウン */}
+        {/* v8.1: JUDGING 中の 10秒カウントダウン（3秒以下で赤パルス） */}
         {phase === 'JUDGING' && (
           <div
             className={
-              answerRemainingMs <= 2000
+              answerRemainingMs <= 3000
                 ? 'flex-shrink-0 text-center text-lg font-bold text-red-400 animate-pulse'
                 : 'flex-shrink-0 text-center text-lg font-bold text-yellow-300'
             }

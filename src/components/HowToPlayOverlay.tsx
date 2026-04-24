@@ -78,6 +78,12 @@ export function HowToPlayOverlay({
           <ul className="space-y-1 ml-4 list-disc">
             <li>シルエットが だんだん おおきくなるので、わかったら はやく おす！</li>
             <li>はやく こたえるほど 高得点！（早押しボーナス + ズーム倍率）</li>
+            <li>
+              ⏱ 早押ししたら <strong className="text-yellow-300">10秒いない</strong> に
+              <kbd className="bg-slate-700 px-1.5 rounded mx-0.5">1</kbd>〜
+              <kbd className="bg-slate-700 px-1.5 rounded mx-0.5">6</kbd>
+              で こたえてね！じかんぎれは <strong className="text-red-400">まちがい</strong> あつかいだよ
+            </li>
             <li>まちがえると <strong className="text-red-400">-50ポイント</strong>、その問題は答えられない</li>
             <li>3連続正解で <strong className="text-yellow-300">+50</strong>、5連続で <strong className="text-yellow-300">+150</strong> ボーナス</li>
             <li>全問正解すれば <strong className="text-yellow-300">パーフェクトボーナス ×1.5</strong>！🎉</li>

@@ -34,8 +34,8 @@ export const DIFFICULTY_PROFILES: Record<DifficultyLevel, DifficultyProfile> = {
 
 const DEFAULT_BBOX: BBox = { x: 0, y: 0, w: 475, h: 475 };
 
-// v8: JUDGING 中に回答を完了すべき制限時間
-export const ANSWER_TIME_LIMIT_MS = 5000;
+// v8.1: JUDGING 中に回答を完了すべき制限時間（10秒）
+export const ANSWER_TIME_LIMIT_MS = 10000;
 
 export interface GameState {
   phase: GamePhase;

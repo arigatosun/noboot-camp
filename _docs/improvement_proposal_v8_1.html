@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>Pokemon Quiz Battle 改善提案書 v8.1（補遺）</h1>
+<p>v8（JUDGING 5秒制限）のチューニング版。実プレイで 5 秒は短く感じたため <strong>10 秒</strong> に延ばし、あそびかた画面にもルール追記する。</p>
+<blockquote>
+<p>📅 作成日: 2026-04-24
+🎯 v8 → v8.1: 制限時間 5s → 10s、HowToPlayOverlay に明記
+🏷 実装規模: <strong>5〜10 分</strong>（定数変更＋文字列追加のみ）</p>
+</blockquote>
+<hr>
+<h2>🎯 変更点</h2>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>v8</th>
+<th>v8.1</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>JUDGING 回答制限時間</td>
+<td><strong>5 秒</strong></td>
+<td><strong>10 秒</strong></td>
+</tr>
+<tr>
+<td>残り時間「赤パルス」の閾値</td>
+<td>2 秒以下</td>
+<td><strong>3 秒以下</strong>（時間が倍増したので余裕も少し広げる）</td>
+</tr>
+<tr>
+<td>HowToPlayOverlay</td>
+<td>記載なし</td>
+<td><strong>「⏱ 早押ししたら 10秒 以内に 1〜6 で答えてね！」を追加</strong></td>
+</tr>
+</tbody></table>
+<h3>あそびかた画面の追加文言</h3>
+<p><code>src/components/HowToPlayOverlay.tsx</code> のルール <code>&lt;ul&gt;</code> に以下を追加：</p>
+<pre><code class="language-tsx">&lt;li&gt;
+  ⏱ 早押ししたら &lt;strong className=&quot;text-yellow-300&quot;&gt;10秒以内&lt;/strong&gt; に
+  &lt;kbd className=&quot;bg-slate-700 px-1.5 rounded&quot;&gt;1&lt;/kbd&gt;〜
+  &lt;kbd className=&quot;bg-slate-700 px-1.5 rounded&quot;&gt;6&lt;/kbd&gt; で答えてね！
+  時間切れは &lt;strong className=&quot;text-red-400&quot;&gt;まちがい&lt;/strong&gt; 扱いだよ
+&lt;/li&gt;
+</code></pre>
+<p>配置は既存リストの <strong>「まちがえると -50ポイント」</strong> の直前が自然（時間切れ=まちがいと繋げて理解しやすい）。</p>
+<hr>
+<h2>🔧 実装変更箇所</h2>
+<table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>変更</th>
+<th>行数</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src/stores/gameStore.ts</code></td>
+<td><code>ANSWER_TIME_LIMIT_MS = 5000</code> → <code>10000</code></td>
+<td>1行</td>
+</tr>
+<tr>
+<td><code>src/app/game/page.tsx</code></td>
+<td>赤パルス閾値 <code>&lt;= 2000</code> → <code>&lt;= 3000</code></td>
+<td>1行</td>
+</tr>
+<tr>
+<td><code>src/components/HowToPlayOverlay.tsx</code></td>
+<td>ルール <code>&lt;li&gt;</code> 追加</td>
+<td>5行程度</td>
+</tr>
+</tbody></table>
+<h3>テストへの影響</h3>
+<ul>
+<li><strong>TC-Z-12</strong>: <code>ANSWER_TIME_LIMIT_MS</code> 定数を参照しているため、<strong>変更は不要</strong>で自動追従</li>
+<li>E2E: 影響なし（回答制限に依存していない）</li>
+<li>既存 64 件すべて引き続き PASS</li>
+</ul>
+<hr>
+<h2>✅ 完走判定（v8.1）</h2>
+<ul>
+<li><input disabled="" type="checkbox"> buzz 後のカウントダウンが「⏱ 残り 10.0 秒 → 9.9 → … → 0.0」で進む</li>
+<li><input disabled="" type="checkbox"> 残り 3 秒以下で赤色＋パルスになる</li>
+<li><input disabled="" type="checkbox"> 10 秒経過で自動的に誤答扱い</li>
+<li><input disabled="" type="checkbox"> あそびかた画面に「時間制限10秒で答えてね」の文言がある</li>
+<li><input disabled="" type="checkbox"> Unit 64件 / E2E 3件 全PASS</li>
+<li><input disabled="" type="checkbox"> <code>typecheck</code> / <code>lint</code> エラー 0</li>
+</ul>
+<hr>
+<h2>🛠 実装順序</h2>
+<ol>
+<li><code>ANSWER_TIME_LIMIT_MS</code> を <code>10000</code> に変更（1行）</li>
+<li><code>game/page.tsx</code> の赤パルス閾値を <code>3000</code> に変更（1行）</li>
+<li><code>HowToPlayOverlay.tsx</code> のルールリストに新しい <code>&lt;li&gt;</code> を追加</li>
+<li><code>npm run test</code> / <code>test:e2e</code> 実行</li>
+<li>実機確認</li>
+</ol>
+<p><strong>合計 5〜10 分</strong></p>
+<hr>
+<h2>🚦 ご確認</h2>
+<p>軽微な仕様変更のため、<strong>そのまま実装に着手します</strong>。</p>
+<h3>任意微調整（必要であればお申し付けください）</h3>
+<ul>
+<li>赤パルスの閾値は 3 秒で OK？（他案: 2 秒のまま / 4 秒に広げる）</li>
+<li>HowToPlayOverlay の文言はこれでいい？（より短く「10秒以内に答えてね」だけ、等）</li>
+<li>将来的に問題数やゲームモードで時間を変えたい場合は設定画面から調整可能にする選択肢もあり</li>
+</ul>
+
+</body>
+</html>
