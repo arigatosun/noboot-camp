@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Player, PokemonMaster, RevealReason } from '@/types';
 import { getTTS } from '@/lib/tts';
+import { resolveFlavor } from '@/lib/flavor';
 
 export function DexRevealModal({
   pokemon,
@@ -23,6 +24,8 @@ export function DexRevealModal({
 }) {
   // v6.1: TTS の二重実行を防止（React StrictMode 対策）
   const spokenRef = useRef<number | null>(null);
+  const [imgBroken, setImgBroken] = useState(false);
+  const flavorText = resolveFlavor(pokemon);
 
   useEffect(() => {
     if (!ttsEnabled || !pokemon) return;
@@ -32,17 +35,22 @@ export function DexRevealModal({
     const tts = getTTS();
     tts.cancel();
     // v6.1: タイプは読み上げ対象から除外（画面表示のみ）
-    const text = `${pokemon.nameJa}。${pokemon.flavorText}`;
+    // v7: flavorText が空の場合は resolveFlavor のテンプレを読む
+    const text = `${pokemon.nameJa}。${flavorText}`;
     tts.speak(text, { rate: ttsRate, voice: 'kids' });
     return () => {
       tts.cancel();
     };
-  }, [pokemon, ttsEnabled, ttsRate]);
+  }, [pokemon, ttsEnabled, ttsRate, flavorText]);
+
+  useEffect(() => {
+    setImgBroken(false);
+  }, [pokemon.id]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-2xl bg-slate-800 border-2 border-yellow-400 rounded-xl p-6 shadow-2xl shadow-yellow-500/30 animate-[fadeIn_0.4s_ease-out]">
-        {/* v6.1: REVEAL 理由ごとに表示を分岐 */}
+      <div className="w-full max-w-3xl bg-slate-800 border-2 border-yellow-400 rounded-xl p-6 shadow-2xl shadow-yellow-500/30 animate-[fadeIn_0.4s_ease-out] max-h-[95vh] overflow-y-auto">
+        {/* REVEAL 理由ごとに表示を分岐（v6.1） */}
         {revealReason === 'correct' && winningPlayer && (
           <div className="bg-yellow-500/20 border-2 border-yellow-400 rounded-lg p-4 mb-4 animate-[popIn_0.5s_ease-out]">
             <div className="text-sm opacity-75 text-center">
@@ -82,26 +90,46 @@ export function DexRevealModal({
           </div>
         )}
 
-        <div className="flex items-baseline justify-between mb-3">
-          <div>
-            <span className="text-xs opacity-60">No.{String(pokemon.id).padStart(3, '0')}</span>
-            <h2 className="text-3xl font-bold text-yellow-300">{pokemon.nameJa}</h2>
-          </div>
-          <div className="text-sm">
-            {pokemon.types.map((t) => (
-              <span key={t} className="inline-block px-2 py-0.5 mr-1 bg-slate-700 rounded">
-                {t}
-              </span>
-            ))}
+        {/* v7: 全身画像（240×240） + メタ情報の 2 カラムレイアウト */}
+        <div className="flex flex-col sm:flex-row gap-4 items-start mb-3">
+          {!imgBroken && (
+            <div className="w-60 h-60 flex-shrink-0 rounded-lg bg-slate-950 border border-slate-700 flex items-center justify-center p-2 mx-auto sm:mx-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={pokemon.spriteUrl}
+                alt={pokemon.nameJa}
+                className="max-w-full max-h-full object-contain"
+                onError={() => setImgBroken(true)}
+              />
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-baseline justify-between flex-wrap gap-2">
+              <div>
+                <span className="text-xs opacity-60">
+                  No.{String(pokemon.id).padStart(3, '0')}
+                </span>
+                <h2 className="text-3xl font-bold text-yellow-300">{pokemon.nameJa}</h2>
+              </div>
+              <div className="text-sm">
+                {pokemon.types.map((t) => (
+                  <span key={t} className="inline-block px-2 py-0.5 mr-1 bg-slate-700 rounded">
+                    {t}
+                  </span>
+                ))}
+              </div>
+            </div>
+            {pokemon.genus && <p className="text-xs opacity-75 mt-1">{pokemon.genus}</p>}
           </div>
         </div>
-        <p className="text-xs opacity-75 mb-3">{pokemon.genus}</p>
+
         <p className="text-base leading-relaxed bg-slate-900 rounded-lg p-4 border border-slate-700">
-          {pokemon.flavorText}
+          {flavorText}
         </p>
         {explanation && (
           <p className="text-sm mt-3 italic text-sky-300">💡 {explanation}</p>
         )}
+
         <div className="flex justify-end mt-5">
           <button
             type="button"

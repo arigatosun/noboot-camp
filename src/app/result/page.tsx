@@ -169,25 +169,18 @@ export default function ResultPage() {
                 <div className="opacity-60">最大連続</div>
               </div>
             </div>
-            {final === p1Final && winner === player && player.caughtIds.length > 0 && (
-              <div className="mt-3 animate-[fadeIn_0.5s_ease-out]">
-                <div className="text-xs opacity-75 mb-1">🎒 GET したポケモン</div>
-                <GetCollectionRow
-                  player={player}
-                  totalQuestions={total}
-                  masterById={masterById}
-                  large
-                />
-              </div>
-            )}
+            {/* v7: 両プレイヤーのカード内に GET 表示（0でも表示） */}
+            <div className="mt-3 animate-[fadeIn_0.5s_ease-out]">
+              <div className="text-xs opacity-75 mb-1">🎒 GET したポケモン</div>
+              <GetCollectionRow
+                player={player}
+                totalQuestions={total}
+                masterById={masterById}
+                large
+              />
+            </div>
           </div>
         ))}
-      </div>
-
-      <h2 className="text-xl font-bold mb-3">🎒 今日のコレクション</h2>
-      <div className="grid md:grid-cols-2 gap-3 mb-8">
-        <GetCollectionRow player={p1} totalQuestions={total} masterById={masterById} large />
-        <GetCollectionRow player={p2} totalQuestions={total} masterById={masterById} large />
       </div>
 
       <div className="flex gap-3 justify-center">

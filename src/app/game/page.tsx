@@ -15,6 +15,7 @@ import { HostControlPanel } from '@/components/HostControlPanel';
 import { DexRevealModal } from '@/components/DexRevealModal';
 import { HowToPlayOverlay } from '@/components/HowToPlayOverlay';
 import { playSfx } from '@/lib/sfx';
+import { getTTS } from '@/lib/tts';
 import type { PokemonMaster } from '@/types';
 
 export default function GamePage() {
@@ -60,10 +61,13 @@ export default function GamePage() {
 
   // 新しいポケモンに切り替わった時だけ鳴き声を再生（.ogg / -3dB）
   // v6.1: 誤答で PLAYING 再突入してもすでに再生済みなら再再生しない
+  // v7: 鳴き声再生前に前問の TTS を強制停止（次問の鳴き声に被らないように）
   useEffect(() => {
     if (phase !== 'PLAYING' || !currentQuestion) return;
     if (lastCryIdRef.current === currentQuestion.pokemonId) return;
     lastCryIdRef.current = currentQuestion.pokemonId;
+    // 前問の TTS が残っていれば強制停止（v7 3重防御の1つ）
+    getTTS().cancel();
     // 前問の Audio が残っていれば止める
     if (cryAudioRef.current) {
       cryAudioRef.current.pause();
@@ -111,6 +115,8 @@ export default function GamePage() {
     onNext: useCallback(() => {
       const s = useGameStore.getState();
       if (s.phase === 'REVEAL' || s.phase === 'NEXT_PROMPT') {
+        // v7: 前問の読み上げを即座に停止してから次へ（鳴き声との被り防止）
+        getTTS().cancel();
         nextOrFinish();
       }
     }, [nextOrFinish]),

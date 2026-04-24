@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>Pokemon Quiz Battle 改善提案書 v7</h1>
+<p>v6.1 実装後のテストプレイで見つかった <strong>4 点の UX 課題</strong> を解消する仕様書。</p>
+<blockquote>
+<p>📅 作成日: 2026-04-24
+🎯 v6.1 → v7: 空説明文フォールバック・REVEALモーダル全身画像・TTS中断・結果画面スリム化
+🏷 実装規模: <strong>45 〜 60 分</strong></p>
+</blockquote>
+<hr>
+<h2>📋 課題サマリー</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>課題</th>
+<th>原因</th>
+<th>修正可否</th>
+<th>規模</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>ポケモンによって説明文が表示 / 読み上げされない</td>
+<td><strong>PokeAPI 自体に日本語説明文が未登録</strong>（127体＝全1025体の12.4%）</td>
+<td>✅ 可能</td>
+<td>小〜中</td>
+</tr>
+<tr>
+<td>2</td>
+<td>REVEAL モーダルでポケモンの全身シルエットが見えない</td>
+<td>モーダルが背景を隠しているのに、モーダル内に全身画像がない</td>
+<td>✅ 可能</td>
+<td>小</td>
+</tr>
+<tr>
+<td>3</td>
+<td>次の問題に進むときに前問の読み上げが続いて、鳴き声と被る</td>
+<td><code>onNext</code> / 鳴き声再生時に TTS の <code>cancel()</code> を呼んでいない</td>
+<td>✅ 可能</td>
+<td>小</td>
+</tr>
+<tr>
+<td>4</td>
+<td>結果画面の「今日のコレクション」が重複情報で意味をなさない</td>
+<td>個別プレイヤーの GET 行と下部コレクションが両方ある</td>
+<td>✅ 可能</td>
+<td>極小</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>🔍 課題 1 の根本原因調査結果</h2>
+<pre><code>Total: 1025
+空 flavorText: 127 体 （12.4%）
+空 genus:       112 体 （10.9%）
+
+内訳:
+  第 8 世代: 7 体（ヒスイフォームなど『Legends: Arceus』由来）
+  第 9 世代: 120 体（『SV』本編＋藍の円盤 DLC 全般）
+</code></pre>
+<p><strong>発見事実</strong>: PokeAPI 自体が、第 8 世代の一部と第 9 世代のほぼ全てについて
+<code>flavor_text_entries</code> の <code>ja-Hrkt</code> と <code>ja</code> の両方を持っていません。
+英語 (<code>en</code>) のテキストはほぼ全種にあるため、次のいずれかの方法で対応可能。</p>
+<hr>
+<h2>🔧 修正方針（詳細）</h2>
+<h3>① 空説明文のフォールバック（2 段構え）</h3>
+<p><strong>レベル A（必須・即時実装）: 実行時テンプレート</strong></p>
+<p><code>DexRevealModal</code> と TTS で、<code>flavorText</code> が空の場合に動的生成：</p>
+<pre><code class="language-ts">function resolveFlavor(pokemon: PokemonMaster): string {
+  if (pokemon.flavorText &amp;&amp; pokemon.flavorText.trim()) return pokemon.flavorText;
+  const typeJa = pokemon.types.map(typeToJa).join(&#39;・&#39;);
+  const genusPart = pokemon.genus ? `${pokemon.genus}です。` : &#39;&#39;;
+  return `${pokemon.nameJa}は、${typeJa}タイプの ポケモンです。${genusPart}`;
+}
+
+function typeToJa(t: PokemonType): string {
+  const MAP: Record&lt;PokemonType, string&gt; = {
+    normal: &#39;ノーマル&#39;, fire: &#39;ほのお&#39;, water: &#39;みず&#39;, electric: &#39;でんき&#39;,
+    grass: &#39;くさ&#39;, ice: &#39;こおり&#39;, fighting: &#39;かくとう&#39;, poison: &#39;どく&#39;,
+    ground: &#39;じめん&#39;, flying: &#39;ひこう&#39;, psychic: &#39;エスパー&#39;, bug: &#39;むし&#39;,
+    rock: &#39;いわ&#39;, ghost: &#39;ゴースト&#39;, dragon: &#39;ドラゴン&#39;, dark: &#39;あく&#39;,
+    steel: &#39;はがね&#39;, fairy: &#39;フェアリー&#39;,
+  };
+  return MAP[t];
+}
+</code></pre>
+<ul>
+<li>画面表示にも TTS にも同じテンプレートを使用</li>
+<li>既存データのある 898 体には影響なし</li>
+<li>残り 127 体も <strong>「〇〇タイプの ポケモンです」</strong> と最低限の情報が表示・読み上げされる</li>
+</ul>
+<p><strong>レベル B（任意・将来対応）: パッチスクリプトで英語版取得 + Claude 翻訳</strong></p>
+<pre><code class="language-js">// scripts/patch-missing-flavor.mjs（将来追加の提案）
+// 1. master.json を読む
+// 2. flavorText が空のものについて、PokeAPI から en の flavor_text_entries を取得
+// 3. ANTHROPIC_API_KEY があれば Claude で日本語（やさしい言葉）に翻訳
+// 4. キーがなければそのまま en を保存（TTSは日本語テンプレートを優先）
+// 5. master.json を上書き保存
+</code></pre>
+<p><strong>v7 ではレベル A のみ実装</strong>。レベル B はユーザー判断で後日実施可。</p>
+<h3>② REVEAL モーダルに全身画像を表示</h3>
+<p><strong>現状</strong>:</p>
+<pre><code>┌────────────────────────────────┐
+│ 🎉 P1 がキャッチ！              │
+│ +250 pt                        │
+├────────────────────────────────┤
+│ No.025  ピカチュウ  でんき      │
+│ ねずみポケモン                  │
+│ 〔説明文〕                      │
+└────────────────────────────────┘
+</code></pre>
+<p><strong>新仕様</strong>:</p>
+<pre><code>┌────────────────────────────────┐
+│ 🎉 P1 がキャッチ！              │
+│ +250 pt                        │
+├────────┬───────────────────────┤
+│  🐭   │ No.025 ピカチュウ       │
+│ (全身) │ でんき / ねずみポケモン │
+│  ⚡   │ 〔説明文〕              │
+└────────┴───────────────────────┘
+</code></pre>
+<ul>
+<li>モーダル左側に <strong><code>160×160px</code> のポケモン全身画像</strong> を配置</li>
+<li><code>&lt;img src={pokemon.spriteUrl} /&gt;</code> で PokeAPI 取得画像を直接表示</li>
+<li>シルエットではなく <strong>カラー</strong> で表示（ポケモン図鑑っぽさ）</li>
+<li>画像が読み込めない場合は <code>onError</code> で非表示 or 絵文字に fallback</li>
+</ul>
+<h3>③ 次の問題遷移時に TTS を中断</h3>
+<p><strong>現状の問題フロー</strong>:</p>
+<pre><code>1. REVEAL で TTS 発話開始（3〜5秒かかる）
+2. ユーザーが Enter 押下 → nextOrFinish()
+3. phase = IDLE → DexRevealModal unmount → cleanup で tts.cancel()
+4. phase = PLAYING → 鳴き声再生
+5. だが Web Speech API の cancel() が遅延し、前問 TTS が継続
+6. 鳴き声と前問 TTS が重なる ❌
+</code></pre>
+<p><strong>修正策（3 箇所で多重に cancel を保証）</strong>:</p>
+<p><strong>修正 1: <code>onNext</code> ハンドラで明示的にキャンセル</strong></p>
+<pre><code class="language-tsx">// src/app/game/page.tsx
+onNext: useCallback(() =&gt; {
+  const s = useGameStore.getState();
+  if (s.phase === &#39;REVEAL&#39; || s.phase === &#39;NEXT_PROMPT&#39;) {
+    getTTS().cancel();  // 🆕 前問の読み上げを即停止
+    nextOrFinish();
+  }
+}, [nextOrFinish]),
+</code></pre>
+<p><strong>修正 2: 新しい鳴き声を再生する前にもキャンセル</strong></p>
+<pre><code class="language-tsx">useEffect(() =&gt; {
+  if (phase !== &#39;PLAYING&#39; || !currentQuestion) return;
+  if (lastCryIdRef.current === currentQuestion.pokemonId) return;
+  lastCryIdRef.current = currentQuestion.pokemonId;
+  getTTS().cancel();  // 🆕 前問 TTS が残っていたら強制停止
+  // ... cry play
+}, [phase, currentQuestion]);
+</code></pre>
+<p><strong>修正 3: DexRevealModal unmount cleanup も継続</strong>（既存）</p>
+<p>この 3 重防御で、前問 TTS が次の問題の鳴き声に被るケースを排除。</p>
+<h3>④ 結果画面から「今日のコレクション」削除</h3>
+<p><strong>現状</strong>: <code>/result</code> ページには以下 2 つのコレクション表示がある：</p>
+<ol>
+<li>勝者プレイヤー内に「🎒 GET したポケモン」（コンパクト表示）</li>
+<li>画面下部に「🎒 今日のコレクション」として両プレイヤーを再掲（large 表示）</li>
+</ol>
+<p>2 は 1 と重複しているため、2 を削除。</p>
+<p><strong>変更箇所</strong>: <code>src/app/result/page.tsx</code> の該当セクション削除</p>
+<pre><code class="language-tsx">// 削除対象
+&lt;h2 className=&quot;text-xl font-bold mb-3&quot;&gt;🎒 今日のコレクション&lt;/h2&gt;
+&lt;div className=&quot;grid md:grid-cols-2 gap-3 mb-8&quot;&gt;
+  &lt;GetCollectionRow player={p1} totalQuestions={total} masterById={masterById} large /&gt;
+  &lt;GetCollectionRow player={p2} totalQuestions={total} masterById={masterById} large /&gt;
+&lt;/div&gt;
+</code></pre>
+<p><strong>代替提案（任意）</strong>: 勝者カード内の「GET したポケモン」も勝者だけでなく <strong>両プレイヤーのカード内にそれぞれ表示</strong>する方が均等で見やすい。こちらの方がデフォルトとして採用する（↓の仕様変更）。</p>
+<pre><code class="language-tsx">// 両プレイヤーのカード内に表示
+{[p1, p2].map(({ player, ... }) =&gt; (
+  &lt;div className=&quot;...&quot;&gt;
+    {/* スコア・統計 */}
+    {player.caughtIds.length &gt; 0 &amp;&amp; (
+      &lt;div className=&quot;mt-3&quot;&gt;
+        &lt;div className=&quot;text-xs opacity-75 mb-1&quot;&gt;🎒 GET したポケモン&lt;/div&gt;
+        &lt;GetCollectionRow player={player} totalQuestions={total} masterById={masterById} /&gt;
+      &lt;/div&gt;
+    )}
+  &lt;/div&gt;
+))}
+</code></pre>
+<hr>
+<h2>📂 影響ファイル一覧</h2>
+<table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>変更内容</th>
+<th>規模</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src/lib/flavor.ts</code></td>
+<td><strong>新規</strong>：<code>resolveFlavor()</code> と <code>typeToJa()</code> ヘルパー</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/components/DexRevealModal.tsx</code></td>
+<td><code>resolveFlavor</code> を使って表示 / TTS テキスト生成、全身画像追加</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/app/game/page.tsx</code></td>
+<td><code>onNext</code> と鳴き声再生前に <code>getTTS().cancel()</code> を呼ぶ</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/app/result/page.tsx</code></td>
+<td>下部「今日のコレクション」削除、両プレイヤーのカード内に配置</td>
+<td>小</td>
+</tr>
+</tbody></table>
+<h3>テストへの影響</h3>
+<ul>
+<li>既存テスト: 変更なし（UIの振る舞い調整のみ）</li>
+<li>新規テスト: <code>resolveFlavor</code> の単体テストを追加推奨（3件）<ul>
+<li>空文字 → テンプレート生成される</li>
+<li>テキストあり → そのまま返される</li>
+<li>types が複数のときに「でんき・ひこう」と連結される</li>
+</ul>
+</li>
+</ul>
+<hr>
+<h2>🛠 実装順序</h2>
+<h3>ステップ 1: flavor フォールバック（15 分）</h3>
+<ol>
+<li><code>src/lib/flavor.ts</code> に <code>resolveFlavor</code> / <code>typeToJa</code> を実装</li>
+<li><code>src/lib/__tests__/flavor.test.ts</code> で単体テスト 3 件</li>
+<li><code>DexRevealModal</code> の <code>flavorText</code> 直参照を <code>resolveFlavor(pokemon)</code> に置換（表示・TTS 両方）</li>
+</ol>
+<h3>ステップ 2: REVEAL モーダル全身画像（10 分）</h3>
+<ol start="4">
+<li><code>DexRevealModal</code> のヘッダーを 2 カラムレイアウトに（画像 + メタ情報）</li>
+<li><code>&lt;img onError&gt;</code> でロード失敗時は非表示にして画像枠を消す</li>
+</ol>
+<h3>ステップ 3: TTS 中断の 3 重防御（10 分）</h3>
+<ol start="6">
+<li><code>game/page.tsx</code> の <code>onNext</code> ハンドラに <code>getTTS().cancel()</code> 追加</li>
+<li>鳴き声再生 useEffect の先頭に <code>getTTS().cancel()</code> 追加</li>
+<li>DexRevealModal の useEffect cleanup は既存維持</li>
+</ol>
+<h3>ステップ 4: 結果画面スリム化（5 分）</h3>
+<ol start="9">
+<li><code>result/page.tsx</code> の下部「今日のコレクション」セクション削除</li>
+<li>両プレイヤーカード内に <code>GetCollectionRow</code> を配置（勝者限定ロジックを削除）</li>
+</ol>
+<h3>ステップ 5: テスト &amp; 動作確認（15 分）</h3>
+<ol start="11">
+<li>Unit 60件（57 + flavor 3件）全PASS</li>
+<li>E2E 3件 全PASS</li>
+<li><code>typecheck</code> / <code>lint</code> エラー 0</li>
+<li>実機検証（5 シナリオ）：<ul>
+<li>第9世代ポケモン（ニャオハなど）で「くさタイプのポケモンです」と表示・読み上げ</li>
+<li>REVEAL モーダルに全身のカラー画像が出る</li>
+<li>TTS 途中で Enter → 即座に止まって次の鳴き声に被らない</li>
+<li>結果画面で「今日のコレクション」がない</li>
+<li>両プレイヤーカード内にそれぞれ GET 表示</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h2>✅ 完走判定チェックリスト（v7）</h2>
+<ul>
+<li><input disabled="" type="checkbox"> 第 9 世代のポケモン（ニャオハ・マスカーニャ等）で説明文が表示される</li>
+<li><input disabled="" type="checkbox"> 同じく TTS で読み上げられる</li>
+<li><input disabled="" type="checkbox"> 既存ポケモン（ピカチュウ等）の表示・読み上げは従来通り</li>
+<li><input disabled="" type="checkbox"> REVEAL モーダルに全身カラー画像が表示される</li>
+<li><input disabled="" type="checkbox"> Enter で次の問題に進むと、前問 TTS が即座に停止する</li>
+<li><input disabled="" type="checkbox"> 鳴き声と前問 TTS が重なって再生されない</li>
+<li><input disabled="" type="checkbox"> 結果画面下部の「今日のコレクション」が消えている</li>
+<li><input disabled="" type="checkbox"> 結果画面の両プレイヤーカード内に GET 表示がある</li>
+<li><input disabled="" type="checkbox"> Unit 60件 / E2E 3件 全PASS</li>
+<li><input disabled="" type="checkbox"> <code>typecheck</code> / <code>lint</code> エラー 0</li>
+</ul>
+<hr>
+<h2>🚦 最終ご確認</h2>
+<h3>確定事項</h3>
+<ol>
+<li><strong>空説明文のフォールバック</strong>: 実行時テンプレート <code>「{nameJa}は、{type}タイプのポケモンです。」</code> で対応（パッチスクリプトは見送り）</li>
+<li><strong>REVEAL 全身画像</strong>: モーダル左上に 160×160 px のカラー画像</li>
+<li><strong>TTS 中断</strong>: <code>onNext</code> + 鳴き声再生前 の 2 箇所で cancel 呼び出し（3重防御）</li>
+<li><strong>結果画面スリム化</strong>: 下部コレクション削除、両プレイヤーカード内に配置</li>
+</ol>
+<h3>軽微な微調整（任意）</h3>
+<ul>
+<li>空説明文フォールバックの文言: 「{name}は、{type}タイプのポケモンです」で良い？（他案: 「{genus}の{name}。{type}タイプ。」）</li>
+<li>REVEAL 全身画像のサイズ: 160×160 で良い？（もっと大きく 240×240 にも可）</li>
+<li>結果画面のカード内 GET 表示: 全員必ず出す？ それとも GET 数が 0 なら隠す？</li>
+</ul>
+<p><strong>「実装OK」</strong> あるいは調整点があれば教えてください。即 Phase 8 に着手します。</p>
+<p>所要時間目安: <strong>45 〜 60 分</strong></p>
+
+</body>
+</html>
