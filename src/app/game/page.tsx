@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useGameStore, DIFFICULTY_PROFILES } from '@/stores/gameStore';
 import { useKeyBindings } from '@/hooks/useKeyBindings';
 import { useRemainingTime } from '@/hooks/useZoomAnimation';
+import { useAnswerTimer } from '@/hooks/useAnswerTimer';
 import { useDistractorEnrichment, useExplanation } from '@/hooks/useAIEnrichment';
 import { ScoreBoard } from '@/components/ScoreBoard';
 import { SilhouetteCanvas } from '@/components/SilhouetteCanvas';
@@ -85,6 +86,15 @@ export default function GamePage() {
       timeout();
     }
   }, [phase, remaining, timeout]);
+
+  // v8: JUDGING の 5秒回答制限 — 時間切れで自動誤答
+  const handleAnswerTimeout = useCallback(() => {
+    const s = useGameStore.getState();
+    if (s.phase !== 'JUDGING' || !s.currentBuzzer) return;
+    playSfx('wrong');
+    judge(s.currentBuzzer, false);
+  }, [judge]);
+  const answerRemainingMs = useAnswerTimer(handleAnswerTimeout);
 
   // キーバインド
   const handlers = {
@@ -198,6 +208,19 @@ export default function GamePage() {
             </div>
           )}
         </div>
+
+        {/* v8: JUDGING 中の 5秒カウントダウン */}
+        {phase === 'JUDGING' && (
+          <div
+            className={
+              answerRemainingMs <= 2000
+                ? 'flex-shrink-0 text-center text-lg font-bold text-red-400 animate-pulse'
+                : 'flex-shrink-0 text-center text-lg font-bold text-yellow-300'
+            }
+          >
+            ⏱ 残り {(answerRemainingMs / 1000).toFixed(1)} 秒で 答えてね！
+          </div>
+        )}
 
         {currentQuestion && (
           <div className="flex-shrink-0">

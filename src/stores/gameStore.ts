@@ -34,6 +34,9 @@ export const DIFFICULTY_PROFILES: Record<DifficultyLevel, DifficultyProfile> = {
 
 const DEFAULT_BBOX: BBox = { x: 0, y: 0, w: 475, h: 475 };
 
+// v8: JUDGING 中に回答を完了すべき制限時間
+export const ANSWER_TIME_LIMIT_MS = 5000;
+
 export interface GameState {
   phase: GamePhase;
   config: SessionConfig | null;
@@ -50,6 +53,7 @@ export interface GameState {
   lockedOutP1: boolean;       // v6.1
   lockedOutP2: boolean;       // v6.1
   revealReason: RevealReason; // v6.1
+  answerDeadline: number | null; // v8
 
   // actions
   startSession: (config: SessionConfig, master: PokemonMaster[], pools?: Partial<Record<DifficultyLevel, PoolData>>) => void;
@@ -85,6 +89,7 @@ const initialState = {
   lockedOutP1: false,
   lockedOutP2: false,
   revealReason: null as RevealReason,
+  answerDeadline: null as number | null,
 };
 
 function shuffle<T>(arr: T[]): T[] {
@@ -208,6 +213,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       lockedOutP1: false,
       lockedOutP2: false,
       revealReason: null,
+      answerDeadline: null,
     });
   },
 
@@ -252,6 +258,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       // v6.1: buzz 時点の経過時間を保存し、JUDGING 中はタイマー停止
       elapsedBeforePause: elapsed,
       timerStartedAt: null,
+      // v8: 5秒以内に回答する期限
+      answerDeadline: now + ANSWER_TIME_LIMIT_MS,
     });
   },
 
@@ -316,6 +324,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         phase: 'REVEAL',
         revealReason: 'correct',
         usedPokemonIds: new Set([...s.usedPokemonIds, q.pokemonId]),
+        answerDeadline: null,
       });
     } else {
       const wrongDelta = calcWrongDelta();
@@ -339,6 +348,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         currentBuzzer: null,
         buzzEvents: [],
         timerStartedAt: performance.now(),
+        answerDeadline: null,
         // elapsedBeforePause は保持（②の対応）
       });
     }
@@ -380,6 +390,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       phase: 'REVEAL',
       revealReason: reason,
       usedPokemonIds: new Set([...s.usedPokemonIds, s.currentQuestion.pokemonId]),
+      answerDeadline: null,
     });
   },
 
@@ -387,7 +398,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     const s = get();
     const nextIdx = s.questionIndex + 1;
     if (nextIdx >= (s.config?.questionCount ?? 10)) {
-      set({ phase: 'GAME_OVER', revealReason: null });
+      set({ phase: 'GAME_OVER', revealReason: null, answerDeadline: null });
     } else {
       set({
         questionIndex: nextIdx,
@@ -398,6 +409,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         lockedOutP1: false,
         lockedOutP2: false,
         revealReason: null,
+        answerDeadline: null,
       });
     }
   },

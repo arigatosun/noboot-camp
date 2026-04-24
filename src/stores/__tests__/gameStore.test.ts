@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { useGameStore, computeCurrentZoom } from '../gameStore';
+import { useGameStore, computeCurrentZoom, ANSWER_TIME_LIMIT_MS } from '../gameStore';
 import { useCollectionStore } from '../collectionStore';
 import type { PokemonMaster, SessionConfig, PlayerSlot } from '@/types';
 
@@ -310,6 +310,48 @@ describe('gameStore', () => {
     // P2 は試していない状態で timeout
     useGameStore.getState().timeout();
     expect(useGameStore.getState().revealReason).toBe('timeout');
+  });
+
+  describe('v8: 回答 5秒制限', () => {
+    it('TC-Z-12: buzz 時に answerDeadline が now + ANSWER_TIME_LIMIT_MS に設定される', () => {
+      const base = 10_000;
+      let now = base;
+      const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+
+      useGameStore.getState().startSession(makeConfig(), makeMaster(), { kids: [25] });
+      useGameStore.getState().loadNextQuestion();
+      useGameStore.getState().startPlaying();
+      expect(useGameStore.getState().answerDeadline).toBeNull();
+
+      now = base + 2000;
+      useGameStore.getState().buzz('P1');
+      expect(useGameStore.getState().answerDeadline).toBe(base + 2000 + ANSWER_TIME_LIMIT_MS);
+      spy.mockRestore();
+    });
+
+    it('TC-Z-13: judge(correct) で answerDeadline が null に戻る', () => {
+      useGameStore.getState().startSession(makeConfig(), makeMaster(), { kids: [25] });
+      useGameStore.getState().loadNextQuestion();
+      useGameStore.getState().startPlaying();
+      useGameStore.getState().buzz('P1');
+      expect(useGameStore.getState().answerDeadline).not.toBeNull();
+      useGameStore.getState().judge('P1', true);
+      expect(useGameStore.getState().answerDeadline).toBeNull();
+    });
+
+    it('TC-Z-14: judge(wrong) と loadNextQuestion でも answerDeadline がクリアされる', () => {
+      useGameStore.getState().startSession(makeConfig(5), makeMaster(), { kids: [25, 1] });
+      useGameStore.getState().loadNextQuestion();
+      useGameStore.getState().startPlaying();
+      useGameStore.getState().buzz('P1');
+      useGameStore.getState().judge('P1', false);
+      expect(useGameStore.getState().answerDeadline).toBeNull();
+
+      // 次の問題ロードでも null を維持
+      useGameStore.getState().nextOrFinish();
+      useGameStore.getState().loadNextQuestion();
+      expect(useGameStore.getState().answerDeadline).toBeNull();
+    });
   });
 
   it('computeCurrentZoom: 0秒から並列で縮小開始、12秒後は 1.0', () => {

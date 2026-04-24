@@ -144,6 +144,8 @@ export interface GameRuntimeState {
   lockedOutP2: boolean;
   // v6.1: REVEAL に遷移した理由
   revealReason: RevealReason;
+  // v8: JUDGING フェーズでの回答期限（performance.now() ベース）
+  answerDeadline: number | null;
 }
 
 // ========== 永続化 ==========

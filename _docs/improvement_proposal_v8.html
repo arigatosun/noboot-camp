@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>AIクイズスタジオ「ポケモンクイズバトル」設計書</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 15mm 18mm 15mm;
+}
+* { box-sizing: border-box; }
+html, body {
+  font-family: "Yu Gothic UI", "Yu Gothic", "Meiryo", "Hiragino Sans",
+               "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+               "Segoe UI Emoji", "Segoe UI Symbol", system-ui, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.65;
+  color: #1a1a1a;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 22pt;
+  border-bottom: 3px solid #ef4444;
+  padding-bottom: 8px;
+  margin-top: 0;
+  color: #b91c1c;
+  page-break-after: avoid;
+}
+h2 {
+  font-size: 16pt;
+  margin-top: 1.6em;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #fde68a 0%, #fef3c7 100%);
+  border-left: 6px solid #f59e0b;
+  color: #78350f;
+  page-break-after: avoid;
+}
+h3 {
+  font-size: 13pt;
+  margin-top: 1.3em;
+  color: #1e40af;
+  border-left: 4px solid #3b82f6;
+  padding-left: 8px;
+  page-break-after: avoid;
+}
+h4 {
+  font-size: 11.5pt;
+  margin-top: 1em;
+  color: #4c1d95;
+  page-break-after: avoid;
+}
+p { margin: 0.5em 0; }
+a { color: #2563eb; text-decoration: none; }
+code {
+  font-family: "Consolas", "Menlo", "Courier New", monospace;
+  background: #f3f4f6;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9.5pt;
+}
+pre {
+  background: #1f2937;
+  color: #f9fafb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 9pt;
+  line-height: 1.45;
+  overflow-x: auto;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+blockquote {
+  border-left: 4px solid #10b981;
+  background: #ecfdf5;
+  margin: 0.8em 0;
+  padding: 8px 14px;
+  color: #064e3b;
+  page-break-inside: avoid;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 9.5pt;
+  page-break-inside: avoid;
+}
+th, td {
+  border: 1px solid #d1d5db;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  background: #e0e7ff;
+  color: #1e293b;
+  font-weight: 600;
+}
+tr:nth-child(even) td { background: #f9fafb; }
+ul, ol { margin: 0.5em 0; padding-left: 1.6em; }
+li { margin: 0.25em 0; }
+hr {
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+  margin: 1.4em 0;
+}
+strong { color: #b91c1c; }
+.page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+<h1>Pokemon Quiz Battle 改善提案書 v8</h1>
+<p>v7 までで基本体験は完成。v8 では「<strong>早押しした後、永遠に考え込めてしまう</strong>」という戦略的抜け道を塞ぐための <strong>5 秒回答制限</strong> を追加する。</p>
+<blockquote>
+<p>📅 作成日: 2026-04-24
+🎯 v7 → v8: JUDGING フェーズに 5 秒タイマーを追加、時間切れなら自動で誤答扱い
+🏷 実装規模: <strong>30 〜 40 分</strong></p>
+</blockquote>
+<hr>
+<h2>🎯 課題</h2>
+<h3>現状の問題</h3>
+<ul>
+<li>プレイヤーが早押し（Q または P）すると <code>phase=&#39;JUDGING&#39;</code>、タイマー・ズーム共に停止</li>
+<li>選択肢（1〜6）を押すまでの制限時間がないため、<strong>延々と考え込める</strong></li>
+<li>これは「戦略的に buzz → シルエット固定 → ゆっくり考える」という抜け道になる</li>
+<li>対戦相手にとって不公平（相手は考える機会を奪われ、待つしかない）</li>
+</ul>
+<h3>あるべき姿</h3>
+<pre><code>buzz 押下
+  ↓
+JUDGING フェーズ（5 秒カウントダウン開始）
+  ├── 5秒以内に 1〜6 押下 or ホストが手動判定 → 通常のjudge
+  └── 5秒経過 → 自動で誤答扱い（-50pt、ロックアウト、相手に回答権）
+</code></pre>
+<hr>
+<h2>🔧 実装方針</h2>
+<h3>追加する定数</h3>
+<pre><code class="language-ts">// src/lib/state-machine.ts（または gameStore.ts）
+export const ANSWER_TIME_LIMIT_MS = 5000;
+</code></pre>
+<h3>ストアの変更</h3>
+<h4>GameRuntimeState / GameState に 1 フィールド追加</h4>
+<pre><code class="language-ts">// src/types/index.ts（GameRuntimeState）と gameStore.ts（GameState）
+answerDeadline: number | null;  // performance.now() ベースのデッドライン
+</code></pre>
+<h4>buzz アクションで設定</h4>
+<pre><code class="language-ts">// src/stores/gameStore.ts
+buzz: (slot) =&gt; {
+  ...
+  set({
+    ...
+    answerDeadline: now + ANSWER_TIME_LIMIT_MS,  // 🆕
+  });
+},
+</code></pre>
+<h4>各種リセット箇所でクリア</h4>
+<ul>
+<li><code>loadNextQuestion</code> / <code>nextOrFinish</code> / <code>resetAll</code></li>
+<li><code>judge</code>（正誤問わず、JUDGING から抜けるとき）</li>
+<li><code>timeout</code>（REVEAL に遷移するとき）</li>
+</ul>
+<pre><code class="language-ts">answerDeadline: null,
+</code></pre>
+<h3>UI 側の処理</h3>
+<h4>新規フック <code>useAnswerTimer</code></h4>
+<pre><code class="language-ts">// src/hooks/useAnswerTimer.ts
+&#39;use client&#39;;
+import { useEffect, useState } from &#39;react&#39;;
+import { useGameStore } from &#39;@/stores/gameStore&#39;;
+
+export function useAnswerTimer(onExpire: () =&gt; void): number {
+  const [remainingMs, setRemainingMs] = useState(0);
+
+  useEffect(() =&gt; {
+    let raf = 0;
+    const tick = () =&gt; {
+      const s = useGameStore.getState();
+      if (s.phase !== &#39;JUDGING&#39; || s.answerDeadline === null) {
+        setRemainingMs(0);
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      const rem = Math.max(0, s.answerDeadline - performance.now());
+      setRemainingMs(rem);
+      if (rem &lt;= 0) {
+        onExpire();
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () =&gt; cancelAnimationFrame(raf);
+  }, [onExpire]);
+
+  return remainingMs;
+}
+</code></pre>
+<h4>ゲーム画面で結線</h4>
+<pre><code class="language-tsx">// src/app/game/page.tsx
+const handleAnswerTimeout = useCallback(() =&gt; {
+  const s = useGameStore.getState();
+  if (s.phase !== &#39;JUDGING&#39; || !s.currentBuzzer) return;
+  playSfx(&#39;wrong&#39;);
+  judge(s.currentBuzzer, false);
+}, [judge]);
+
+const answerRemainingMs = useAnswerTimer(handleAnswerTimeout);
+</code></pre>
+<h4>表示：選択肢の上に大きくカウントダウン</h4>
+<pre><code class="language-tsx">{phase === &#39;JUDGING&#39; &amp;&amp; (
+  &lt;div className={clsx(
+    &#39;text-center text-lg font-bold&#39;,
+    answerRemainingMs &lt;= 2000 ? &#39;text-red-400 animate-pulse&#39; : &#39;text-yellow-300&#39;
+  )}&gt;
+    ⏱ 残り {(answerRemainingMs / 1000).toFixed(1)} 秒で 答えてね！
+  &lt;/div&gt;
+)}
+</code></pre>
+<ul>
+<li>3 秒未満で黄色 → 2 秒以下で赤色 + パルス</li>
+<li>既存の「選択肢キー 1〜6 を おして！」文言の上に配置</li>
+</ul>
+<hr>
+<h2>📂 影響ファイル</h2>
+<table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>変更内容</th>
+<th>規模</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>src/types/index.ts</code></td>
+<td><code>GameRuntimeState.answerDeadline: number | null</code> 追加</td>
+<td>極小</td>
+</tr>
+<tr>
+<td><code>src/stores/gameStore.ts</code></td>
+<td><code>GameState.answerDeadline</code> 追加、<code>buzz</code>/<code>judge</code>/<code>timeout</code>/<code>loadNextQuestion</code>/<code>nextOrFinish</code> で設定・解除、定数 <code>ANSWER_TIME_LIMIT_MS = 5000</code></td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/hooks/useAnswerTimer.ts</code></td>
+<td><strong>新規</strong>：rAF ベースの回答残時間フック</td>
+<td>小</td>
+</tr>
+<tr>
+<td><code>src/app/game/page.tsx</code></td>
+<td><code>useAnswerTimer</code> を組込、タイムアウト時に <code>judge(currentBuzzer, false)</code>、カウントダウン UI 表示</td>
+<td>中</td>
+</tr>
+<tr>
+<td><code>src/stores/__tests__/gameStore.test.ts</code></td>
+<td>TC-Z-12：buzz で <code>answerDeadline</code> が設定される / judge で null に戻る / loadNextQuestion で null</td>
+<td>小</td>
+</tr>
+</tbody></table>
+<h3>テスト追加</h3>
+<p><strong>TC-Z-12: buzz 時に answerDeadline が設定される</strong></p>
+<pre><code class="language-ts">it(&#39;buzz 時に answerDeadline が now + 5000ms に設定される&#39;, () =&gt; {
+  const base = 10_000;
+  let now = base;
+  const spy = vi.spyOn(performance, &#39;now&#39;).mockImplementation(() =&gt; now);
+
+  useGameStore.getState().startSession(makeConfig(), makeMaster(), { kids: [25] });
+  useGameStore.getState().loadNextQuestion();
+  useGameStore.getState().startPlaying();
+  now = base + 2000;
+  useGameStore.getState().buzz(&#39;P1&#39;);
+  expect(useGameStore.getState().answerDeadline).toBe(base + 2000 + 5000);
+  spy.mockRestore();
+});
+</code></pre>
+<p><strong>TC-Z-13: judge 完了で answerDeadline が null になる</strong></p>
+<pre><code class="language-ts">it(&#39;judge(correct) または judge(wrong) で answerDeadline が null に戻る&#39;, () =&gt; {
+  useGameStore.getState().startSession(makeConfig(), makeMaster(), { kids: [25] });
+  useGameStore.getState().loadNextQuestion();
+  useGameStore.getState().startPlaying();
+  useGameStore.getState().buzz(&#39;P1&#39;);
+  expect(useGameStore.getState().answerDeadline).not.toBeNull();
+  useGameStore.getState().judge(&#39;P1&#39;, true);
+  expect(useGameStore.getState().answerDeadline).toBeNull();
+});
+</code></pre>
+<p><strong>TC-Z-14: loadNextQuestion で answerDeadline が null にリセットされる</strong></p>
+<hr>
+<h2>🎮 インタラクション設計</h2>
+<h3>正常フロー（5秒以内に回答）</h3>
+<pre><code>t=0     P1 buzz → JUDGING 開始、answerDeadline=5000ms後
+t=2.5s  P1 が 1 キー押下 → judge fires → REVEAL or PLAYING
+         → answerDeadline=null
+</code></pre>
+<h3>時間切れフロー</h3>
+<pre><code>t=0     P1 buzz → JUDGING 開始
+t=5.0s  useAnswerTimer が onExpire を発火 → judge(P1, false)
+         → P1: -50pt、lockedOutP1=true、phase=PLAYING
+         → ズームが止まった位置から再開、P2 が早押しできる
+</code></pre>
+<h3>片方が誤答＋時間切れで両者ロックアウト</h3>
+<pre><code>t=0     P1 buzz → JUDGING
+t=2.0s  P1 が誤答キー押下 → lockedOutP1=true、PLAYING 再開
+t=3.0s  P2 buzz → JUDGING
+t=8.0s  P2 時間切れ → lockedOutP2=true、PLAYING 再開
+t=12s   overall timeout → revealReason=&#39;both_wrong&#39;（v6.1 の挙動）
+</code></pre>
+<p>全既存ロジックと整合する。</p>
+<hr>
+<h2>🚦 微調整（任意）</h2>
+<h3>① 制限時間の値</h3>
+<ul>
+<li>提案：<strong>5 秒</strong></li>
+<li>代替案：<ul>
+<li>4 秒（テンポ重視）</li>
+<li>6 〜 7 秒（子ども配慮）</li>
+<li>難易度別: kids=7秒 / normal=5秒 / hard=4秒 / gachi=3秒</li>
+</ul>
+</li>
+</ul>
+<h3>② 時間切れ時の扱い</h3>
+<ul>
+<li><strong>提案：通常の誤答扱い</strong>（-50pt + ロックアウト）</li>
+<li>代替案：<ul>
+<li>罰金なしでロックアウトのみ（やさしめ）</li>
+<li>両者に等しくタイムアウト扱い（今の実装と似て厳しめ）</li>
+</ul>
+</li>
+</ul>
+<h3>③ UI 表現</h3>
+<ul>
+<li><strong>提案：上部に「⏱ 残り X.X 秒」テキスト</strong>、選択肢エリアの外枠に progress ring、2 秒以下で赤パルス</li>
+<li>代替案：画面全体の赤フィルター、カウントダウンの効果音</li>
+</ul>
+<h3>④ 音声フィードバック（将来）</h3>
+<ul>
+<li>「ピ、ピ、ピ、ピーッ！」のカウントダウン音</li>
+<li>既存 <code>countdown.mp3</code>（effects フォールバック or 合成音）を活用</li>
+</ul>
+<hr>
+<h2>✅ 完走判定（v8）</h2>
+<ul>
+<li><input disabled="" type="checkbox"> buzz 押下後、画面に「⏱ 残り X.X 秒で 答えてね！」と表示される</li>
+<li><input disabled="" type="checkbox"> 残り 2 秒以下で赤色＋パルスになる</li>
+<li><input disabled="" type="checkbox"> 5 秒以内に 1〜6 キーを押すと通常通り judge される</li>
+<li><input disabled="" type="checkbox"> 5 秒経過しても何も押さないと自動で誤答扱い（-50pt、ロックアウト）</li>
+<li><input disabled="" type="checkbox"> その後、相手がズームの続きから早押しできる</li>
+<li><input disabled="" type="checkbox"> ホストのマウス手動判定も 5 秒以内なら通常通り動作</li>
+<li><input disabled="" type="checkbox"> Unit 62 件（61 + TC-Z-12〜14 の 3 件、差し引き 1 件減で実質 61→62）全PASS</li>
+<li><input disabled="" type="checkbox"> E2E 3 件 全PASS</li>
+<li><input disabled="" type="checkbox"> <code>typecheck</code> / <code>lint</code> エラー 0</li>
+</ul>
+<hr>
+<h2>🛠 実装順序</h2>
+<h3>ステップ 1: 型とストア（10 分）</h3>
+<ol>
+<li><code>GameState.answerDeadline: number \| null</code> 追加</li>
+<li><code>ANSWER_TIME_LIMIT_MS</code> 定数追加</li>
+<li><code>buzz</code> で設定、<code>judge</code> / <code>timeout</code> / <code>loadNextQuestion</code> / <code>nextOrFinish</code> で null にリセット</li>
+<li>TC-Z-12 / 13 / 14 を追加</li>
+</ol>
+<h3>ステップ 2: UI 層（15 分）</h3>
+<ol start="5">
+<li><code>src/hooks/useAnswerTimer.ts</code> 新規</li>
+<li><code>src/app/game/page.tsx</code> に組込：タイムアウトハンドラ、カウントダウン表示</li>
+<li>スタイル：残り 2 秒以下で赤色＋パルス</li>
+</ol>
+<h3>ステップ 3: テスト &amp; 動作確認（10 分）</h3>
+<ol start="8">
+<li>Unit 62 件 全PASS</li>
+<li>E2E 3 件 全PASS（影響なし想定）</li>
+<li>実機検証：<ul>
+<li>buzz してから 5 秒待つ → 自動誤答</li>
+<li>buzz してから 2 秒以内に 1〜6 押す → 通常 judge</li>
+<li>カウントダウン表示が正しい</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h2>🚦 最終ご確認</h2>
+<h3>確定事項</h3>
+<ol>
+<li><strong>制限時間: 5 秒</strong></li>
+<li><strong>時間切れ時の扱い: 通常の誤答扱い</strong>（-50pt、ロックアウト）</li>
+<li><strong>UI: 残り秒数表示、2 秒以下で赤色パルス</strong></li>
+<li><strong>音声フィードバック: まずは無音、必要なら追加</strong></li>
+</ol>
+<h3>選択肢（任意、スキップ可）</h3>
+<ul>
+<li>制限時間を変えたい？（4秒・6秒・難易度別 など）</li>
+<li>時間切れ時の扱いを変えたい？（罰金なし、両者タイムアウト扱い、など）</li>
+</ul>
+<p><strong>「実装OK」</strong> で即 Phase 9 に着手します。所要時間: <strong>30〜40 分</strong></p>
+
+</body>
+</html>
